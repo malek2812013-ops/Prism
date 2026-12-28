@@ -16,9 +16,14 @@ import com.example.models.ClockFontChoice
 import com.example.models.ClockStylePreset
 import com.example.models.CompanionConfig
 import com.example.models.CompanionStyle
+import com.example.models.DockStyle
 import com.example.models.DrawerConfig
 import com.example.models.DrawerDensity
 import com.example.models.DrawerScrollOrientation
+import com.example.models.EdgeHandleSide
+import com.example.models.FolderOpenLayout
+import com.example.models.HomeGestureAction
+import com.example.models.HomeUpConfig
 import com.example.models.IconPackStyle
 import com.example.models.IconShapeType
 import com.example.models.LiveEffectType
@@ -89,6 +94,21 @@ class LauncherPreferences(private val context: Context) {
         val COMP_TILT_SENS = floatPreferencesKey("comp_tilt_sens")
         val COMP_SHOW_GREETING = booleanPreferencesKey("comp_show_greeting")
         val COMP_NAME = stringPreferencesKey("comp_name")
+
+        // Home Up & Honor One Hand Operation+
+        val HOME_ROWS = intPreferencesKey("home_rows")
+        val HOME_COLS = intPreferencesKey("home_cols")
+        val DOCK_STYLE = stringPreferencesKey("dock_style")
+        val DEFAULT_FOLDER_LAYOUT = stringPreferencesKey("default_folder_layout")
+        val SWIPE_DOWN_ACTION = stringPreferencesKey("swipe_down_action")
+        val DOUBLE_TAP_ACTION = stringPreferencesKey("double_tap_action")
+        val EDGE_HANDLE_ON = booleanPreferencesKey("edge_handle_on")
+        val EDGE_HANDLE_SIDE = stringPreferencesKey("edge_handle_side")
+        val EDGE_HANDLE_BIAS = floatPreferencesKey("edge_handle_bias")
+        val EDGE_HANDLE_ACTION = stringPreferencesKey("edge_handle_action")
+        val EDGE_HANDLE_OPACITY = floatPreferencesKey("edge_handle_opacity")
+        val MAGIC_CAPSULE_PAD_DP = floatPreferencesKey("magic_capsule_pad_dp")
+        val HAPTIC_ON = booleanPreferencesKey("haptic_on")
     }
 
     val moodTheme: Flow<MoodTheme> = context.prismDataStore.data.map { prefs ->
@@ -163,6 +183,24 @@ class LauncherPreferences(private val context: Context) {
         )
     }
 
+    val homeUpConfig: Flow<HomeUpConfig> = context.prismDataStore.data.map { prefs ->
+        HomeUpConfig(
+            homeRows = (prefs[Keys.HOME_ROWS] ?: 6).coerceIn(4, 7),
+            homeCols = (prefs[Keys.HOME_COLS] ?: 4).coerceIn(3, 6),
+            dockStyle = enumOrDefault(prefs[Keys.DOCK_STYLE], DockStyle.GLASS),
+            defaultFolderLayout = enumOrDefault(prefs[Keys.DEFAULT_FOLDER_LAYOUT], FolderOpenLayout.RING),
+            swipeDownAction = enumOrDefault(prefs[Keys.SWIPE_DOWN_ACTION], HomeGestureAction.NOTIFICATIONS),
+            doubleTapAction = enumOrDefault(prefs[Keys.DOUBLE_TAP_ACTION], HomeGestureAction.EDIT_PAGE),
+            edgeHandleEnabled = prefs[Keys.EDGE_HANDLE_ON] ?: true,
+            edgeHandleSide = enumOrDefault(prefs[Keys.EDGE_HANDLE_SIDE], EdgeHandleSide.RIGHT),
+            edgeHandleVerticalBias = (prefs[Keys.EDGE_HANDLE_BIAS] ?: 0.56f).coerceIn(0.2f, 0.85f),
+            edgeHandleAction = enumOrDefault(prefs[Keys.EDGE_HANDLE_ACTION], HomeGestureAction.PRISM_STUDIO),
+            edgeHandleOpacity = (prefs[Keys.EDGE_HANDLE_OPACITY] ?: 0.72f).coerceIn(0.2f, 1.0f),
+            extraMagicCapsuleTopDp = (prefs[Keys.MAGIC_CAPSULE_PAD_DP] ?: 0f).coerceIn(0f, 36f),
+            hapticFeedback = prefs[Keys.HAPTIC_ON] ?: true,
+        )
+    }
+
     suspend fun setMoodTheme(theme: MoodTheme) {
         context.prismDataStore.edit { it[Keys.MOOD_THEME] = theme.name }
     }
@@ -232,6 +270,24 @@ class LauncherPreferences(private val context: Context) {
             it[Keys.COMP_TILT_SENS] = config.tiltSensitivity
             it[Keys.COMP_SHOW_GREETING] = config.showGreeting
             it[Keys.COMP_NAME] = config.customName
+        }
+    }
+
+    suspend fun setHomeUpConfig(config: HomeUpConfig) {
+        context.prismDataStore.edit {
+            it[Keys.HOME_ROWS] = config.homeRows.coerceIn(4, 7)
+            it[Keys.HOME_COLS] = config.homeCols.coerceIn(3, 6)
+            it[Keys.DOCK_STYLE] = config.dockStyle.name
+            it[Keys.DEFAULT_FOLDER_LAYOUT] = config.defaultFolderLayout.name
+            it[Keys.SWIPE_DOWN_ACTION] = config.swipeDownAction.name
+            it[Keys.DOUBLE_TAP_ACTION] = config.doubleTapAction.name
+            it[Keys.EDGE_HANDLE_ON] = config.edgeHandleEnabled
+            it[Keys.EDGE_HANDLE_SIDE] = config.edgeHandleSide.name
+            it[Keys.EDGE_HANDLE_BIAS] = config.edgeHandleVerticalBias.coerceIn(0.2f, 0.85f)
+            it[Keys.EDGE_HANDLE_ACTION] = config.edgeHandleAction.name
+            it[Keys.EDGE_HANDLE_OPACITY] = config.edgeHandleOpacity.coerceIn(0.2f, 1.0f)
+            it[Keys.MAGIC_CAPSULE_PAD_DP] = config.extraMagicCapsuleTopDp.coerceIn(0f, 36f)
+            it[Keys.HAPTIC_ON] = config.hapticFeedback
         }
     }
 

@@ -61,7 +61,10 @@ fun InteractiveCompanionWidget(
     compact: Boolean = false,
 ) {
     val moodTheme = LocalMoodTheme.current
-    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val nowMillis = rememberCurrentTimeMillis(tickSeconds = false)
+    val hour = remember(nowMillis) {
+        Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.HOUR_OF_DAY)
+    }
     val activeMood = if (config.followSystemTime) TimeMood.forHour(hour) else config.manualMood
 
     var dragTiltX by remember { mutableFloatStateOf(0f) }

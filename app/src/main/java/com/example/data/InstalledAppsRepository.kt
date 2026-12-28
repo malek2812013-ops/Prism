@@ -83,8 +83,12 @@ class InstalledAppsRepository(private val context: Context) {
 
     fun launchSplitPair(firstPackage: String, secondPackage: String): Boolean {
         val firstOk = launchApp(firstPackage)
-        val secondOk = launchAppAdjacent(secondPackage)
-        return firstOk || secondOk
+        if (!firstOk) return launchAppAdjacent(secondPackage)
+        // Small main-thread delay lets MagicOS bring the first task forward before launching adjacent.
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            launchAppAdjacent(secondPackage)
+        }, 320L)
+        return true
     }
 
     fun openAppInfo(packageName: String) {
@@ -98,12 +102,7 @@ class InstalledAppsRepository(private val context: Context) {
     }
 
     fun openDefaultHomeSettings() {
-        runCatching {
-            val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        }
+        HonorCompatHelper.openDefaultHomeSettings(context)
     }
 
     fun isDefaultHomeLauncher(): Boolean = runCatching {
@@ -117,8 +116,7 @@ class InstalledAppsRepository(private val context: Context) {
         ri?.activityInfo?.packageName == context.packageName
     }.getOrDefault(false)
 
-    fun isHonorDevice(): Boolean = Build.MANUFACTURER.equals("HONOR", ignoreCase = true) ||
-        Build.BRAND.equals("HONOR", ignoreCase = true)
+    fun isHonorDevice(): Boolean = HonorCompatHelper.getDeviceInfo().isHonorOrHuawei
 
     private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
         if (drawable is BitmapDrawable && drawable.bitmap != null) {

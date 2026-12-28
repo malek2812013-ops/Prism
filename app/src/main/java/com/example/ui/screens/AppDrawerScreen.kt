@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -54,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -116,6 +118,7 @@ fun AppDrawerScreen(
     }
 
     val statusPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(
         modifier = Modifier
@@ -330,6 +333,12 @@ fun AppDrawerScreen(
                 val pageCount = ceil(filteredApps.size.toDouble() / perPage).toInt().coerceAtLeast(1)
                 val pagerState = rememberPagerState(pageCount = { pageCount })
 
+                LaunchedEffect(pageCount) {
+                    if (pagerState.currentPage >= pageCount) {
+                        pagerState.scrollToPage((pageCount - 1).coerceAtLeast(0))
+                    }
+                }
+
                 Column(modifier = Modifier.fillMaxSize()) {
                     HorizontalPager(
                         state = pagerState,
@@ -360,7 +369,7 @@ fun AppDrawerScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = if (onCloseDrawer != null) 28.dp else 108.dp, top = 6.dp),
+                            .padding(bottom = navPadding + if (onCloseDrawer != null) 20.dp else 92.dp, top = 6.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -379,7 +388,7 @@ fun AppDrawerScreen(
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(drawerConfig.columns),
-                    contentPadding = PaddingValues(top = 6.dp, bottom = if (onCloseDrawer != null) 42.dp else 120.dp),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = navPadding + if (onCloseDrawer != null) 28.dp else 104.dp),
                     verticalArrangement = Arrangement.spacedBy(drawerConfig.density.verticalSpacingDp.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize().testTag("drawer_apps_grid")

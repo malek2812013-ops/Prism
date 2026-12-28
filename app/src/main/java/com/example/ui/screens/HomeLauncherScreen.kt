@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,9 +55,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -72,17 +77,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.HonorCompatHelper
+import com.example.models.DockStyle
+import com.example.models.EdgeHandleSide
 import com.example.models.FolderOpenLayout
 import com.example.models.FolderPageStyle
+import com.example.models.HomeGestureAction
 import com.example.models.HomeItemType
 import com.example.models.HomeSlotItem
 import com.example.models.InstalledApp
@@ -114,7 +127,12 @@ fun HomeLauncherScreen(
     onOpenClockCreator: () -> Unit,
     onOpenWidgetCustomizer: () -> Unit,
     onOpenCompanionStudio: () -> Unit,
+    onOpenHomeUp: () -> Unit,
+    onOpenMultiStar: () -> Unit,
+    onOpenHonorGuard: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val mood = LocalMoodTheme.current
     val homeItems by viewModel.homeItems.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
@@ -125,9 +143,14 @@ fun HomeLauncherScreen(
     val clockConfig by viewModel.clockConfig.collectAsStateWithLifecycle()
     val companionConfig by viewModel.companionConfig.collectAsStateWithLifecycle()
     val lockConfig by viewModel.lockScreenConfig.collectAsStateWithLifecycle()
+    val homeUp by viewModel.homeUpConfig.collectAsStateWithLifecycle()
+    val honorHealth by viewModel.honorHealth.collectAsStateWithLifecycle()
     val glyphs by viewModel.handwritingGlyphs.collectAsStateWithLifecycle()
     val splitPairs by viewModel.splitPairs.collectAsStateWithLifecycle()
     val tilt by viewModel.tiltState.collectAsStateWithLifecycle()
+
+    val homeRows = homeUp.homeRows.coerceIn(4, 7)
+    val homeCols = homeUp.homeCols.coerceIn(3, 6)
 
     var editMode by remember { mutableStateOf(false) }
     var targetSlotToAdd by remember { mutableStateOf<SlotTarget?>(null) }
@@ -136,6 +159,27 @@ fun HomeLauncherScreen(
     var showSettingsSheet by remember { mutableStateOf(false) }
 
     var swipeDragSum by remember { mutableFloatStateOf(0f) }
+
+    BackHandler(enabled = editMode) { editMode = false }
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshHonorHealth()
+        onPauseOrDispose {}
+    }
+
+    val performGestureAction: (HomeGestureAction) -> Unit = { action ->
+        if (action != HomeGestureAction.NONE && homeUp.hapticFeedback) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+        when (action) {
+            HomeGestureAction.NONE -> Unit
+            HomeGestureAction.NOTIFICATIONS -> HonorCompatHelper.expandNotificationShade(context)
+            HomeGestureAction.APP_DRAWER -> onSwipeUpOpenDrawer()
+            HomeGestureAction.PRISM_STUDIO -> onOpenStudioHub()
+            HomeGestureAction.LOCK_STUDIO -> onOpenLockStudio()
+            HomeGestureAction.EDIT_PAGE -> editMode = !editMode
+            HomeGestureAction.MULTISTAR -> onOpenMultiStar()
+        }
+    }
 
     val statusPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -153,7 +197,7 @@ fun HomeLauncherScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(editMode) {
+            .pointerInput(editMode, homeUp.swipeDownAction, homeUp.hapticFeedback) {
                 if (!editMode) {
                     detectVerticalDragGestures(
                         onDragStart = { swipeDragSum = 0f },
@@ -161,7 +205,11 @@ fun HomeLauncherScreen(
                             swipeDragSum += dragAmount
                             if (swipeDragSum < -95f) {
                                 swipeDragSum = 0f
+                                if (homeUp.hapticFeedback) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSwipeUpOpenDrawer()
+                            } else if (swipeDragSum > 110f) {
+                                swipeDragSum = 0f
+                                performGestureAction(homeUp.swipeDownAction)
                             }
                         }
                     )
@@ -207,7 +255,12 @@ fun HomeLauncherScreen(
                 .fillMaxSize()
                 .widthIn(max = 600.dp)
                 .align(Alignment.TopCenter)
-                .padding(top = statusPadding + 8.dp, bottom = navPadding + 10.dp, start = 12.dp, end = 12.dp)
+                .padding(
+                    top = statusPadding + homeUp.extraMagicCapsuleTopDp.dp + 8.dp,
+                    bottom = navPadding + 10.dp,
+                    start = 12.dp,
+                    end = 12.dp
+                )
         ) {
             // Minimal discreet launcher top controls (shown softly, brighter in edit mode)
             Row(
@@ -227,7 +280,7 @@ fun HomeLauncherScreen(
                         ) {
                             Icon(Icons.Default.Check, contentDescription = null, tint = if (mood.isDark) Color(0xFF06101D) else Color.White, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Done (6×4)", style = MaterialTheme.typography.labelLarge, color = if (mood.isDark) Color(0xFF06101D) else Color.White)
+                            Text("Done (${homeRows}×${homeCols})", style = MaterialTheme.typography.labelLarge, color = if (mood.isDark) Color(0xFF06101D) else Color.White)
                         }
                     }
                 } else {
@@ -239,7 +292,7 @@ fun HomeLauncherScreen(
                     DiscreetTopIcon(Icons.Default.AutoAwesome, "Prism Studio", onOpenStudioHub, "top_studio_hub")
                     DiscreetTopIcon(
                         if (editMode) Icons.Default.Check else Icons.Default.Edit,
-                        "Edit 6x4 page",
+                        "Edit ${homeRows}x${homeCols} page",
                         { editMode = !editMode },
                         "top_edit_home"
                     )
@@ -247,12 +300,12 @@ fun HomeLauncherScreen(
                 }
             }
 
-            // EMPTY-BY-DEFAULT 6 x 4 HOME PAGE GRID
+            // EMPTY-BY-DEFAULT CUSTOMIZABLE HOME PAGE GRID (default 6x4)
             val pageItems = remember(homeItems) { homeItems.filter { !it.isDock } }
-            val occupiedCells = remember(pageItems) {
+            val occupiedCells = remember(pageItems, homeCols) {
                 buildSet {
                     pageItems.forEach { item ->
-                        for (c in item.col until (item.col + item.spanCols).coerceAtMost(HOME_COLS)) {
+                        for (c in item.col until (item.col + item.spanCols).coerceAtMost(homeCols)) {
                             add(item.row to c)
                         }
                     }
@@ -267,16 +320,16 @@ fun HomeLauncherScreen(
                     .testTag("home_6x4_grid")
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    for (r in 0 until HOME_ROWS) {
+                    for (r in 0 until homeRows) {
                         Row(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             var c = 0
-                            while (c < HOME_COLS) {
+                            while (c < homeCols) {
                                 val placed = pageItems.firstOrNull { it.row == r && it.col == c }
                                 if (placed != null) {
-                                    val span = placed.spanCols.coerceIn(1, HOME_COLS - c)
+                                    val span = placed.spanCols.coerceIn(1, homeCols - c)
                                     Box(
                                         modifier = Modifier
                                             .weight(span.toFloat())
@@ -307,6 +360,7 @@ fun HomeLauncherScreen(
                                             onOpenClockCreator = onOpenClockCreator,
                                             onOpenWidgetCustomizer = onOpenWidgetCustomizer,
                                             onOpenCompanionStudio = onOpenCompanionStudio,
+                                            onOpenMultiStar = onOpenMultiStar,
                                             onEnterEditMode = { editMode = true },
                                             onRemove = {
                                                 if (placed.itemType == HomeItemType.FOLDER && placed.folderId != null) {
@@ -335,6 +389,7 @@ fun HomeLauncherScreen(
                                                 } else {
                                                     Modifier.combinedClickable(
                                                         onClick = {},
+                                                        onDoubleClick = { performGestureAction(homeUp.doubleTapAction) },
                                                         onLongClick = { targetSlotToAdd = SlotTarget(slotRow, slotCol, isDock = false) }
                                                     )
                                                 }
@@ -393,12 +448,22 @@ fun HomeLauncherScreen(
                 )
             }
 
-            // EMPTY-BY-DEFAULT BOTTOM DOCK BAR (3-5 customizable slots)
+            // EMPTY-BY-DEFAULT BOTTOM DOCK BAR (3-5 customizable slots & Good Lock styles)
             val dockItems = remember(homeItems) { homeItems.filter { it.isDock } }
+            val dockBgColor = when (homeUp.dockStyle) {
+                DockStyle.GLASS -> Color.Black.copy(alpha = 0.34f)
+                DockStyle.SOLID -> mood.surface.copy(alpha = 0.94f)
+                DockStyle.TRANSLUCENT -> mood.primary.copy(alpha = 0.14f)
+                DockStyle.INVISIBLE -> Color.Transparent
+            }
+            val dockBorder = when (homeUp.dockStyle) {
+                DockStyle.INVISIBLE -> if (editMode) BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)) else null
+                else -> BorderStroke(1.dp, Color.White.copy(alpha = if (editMode) 0.32f else 0.14f))
+            }
             Surface(
                 shape = RoundedCornerShape(30.dp),
-                color = Color.Black.copy(alpha = 0.34f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = if (editMode) 0.32f else 0.14f)),
+                color = dockBgColor,
+                border = dockBorder,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(78.dp)
@@ -457,6 +522,7 @@ fun HomeLauncherScreen(
                                     onOpenClockCreator = onOpenClockCreator,
                                     onOpenWidgetCustomizer = onOpenWidgetCustomizer,
                                     onOpenCompanionStudio = onOpenCompanionStudio,
+                                    onOpenMultiStar = onOpenMultiStar,
                                     onEnterEditMode = { editMode = true },
                                     onRemove = {
                                         if (placed.itemType == HomeItemType.FOLDER && placed.folderId != null) {
@@ -471,6 +537,39 @@ fun HomeLauncherScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // One Hand Operation+ Edge Handle (left or right side of Honor Home screen)
+        if (homeUp.edgeHandleEnabled && !editMode && openFolder == null) {
+            val isRight = homeUp.edgeHandleSide == EdgeHandleSide.RIGHT
+            Box(
+                modifier = Modifier
+                    .align(if (isRight) Alignment.TopEnd else Alignment.TopStart)
+                    .fillMaxSize()
+            ) {
+                androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val yOffset = (maxHeight * homeUp.edgeHandleVerticalBias).coerceIn(100.dp, maxHeight - 130.dp)
+                    Box(
+                        modifier = Modifier
+                            .align(if (isRight) Alignment.TopEnd else Alignment.TopStart)
+                            .padding(top = yOffset)
+                            .minimumInteractiveComponentSize()
+                            .width(12.dp)
+                            .height(74.dp)
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = if (isRight) 10.dp else 0.dp,
+                                    bottomStart = if (isRight) 10.dp else 0.dp,
+                                    topEnd = if (isRight) 0.dp else 10.dp,
+                                    bottomEnd = if (isRight) 0.dp else 10.dp
+                                )
+                            )
+                            .background(mood.primary.copy(alpha = homeUp.edgeHandleOpacity.coerceIn(0.25f, 0.95f)))
+                            .clickable { performGestureAction(homeUp.edgeHandleAction) }
+                            .testTag("one_hand_edge_handle")
+                    )
                 }
             }
         }
@@ -497,6 +596,8 @@ fun HomeLauncherScreen(
         AddToSlotSheet(
             slot = slot,
             allApps = allApps,
+            defaultFolderLayout = homeUp.defaultFolderLayout,
+            homeCols = homeCols,
             onDismiss = { targetSlotToAdd = null },
             onPickApp = { app ->
                 viewModel.placeAppAt(slot.row, slot.col, slot.isDock, app.packageName)
@@ -550,7 +651,7 @@ fun HomeLauncherScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("Launcher Settings", style = MaterialTheme.typography.headlineMedium, color = mood.onSurface)
-                val isDefault = remember { viewModel.appsRepo.isDefaultHomeLauncher() }
+                val isDefault = honorHealth.isDefaultHome
                 Surface(shape = RoundedCornerShape(18.dp), color = mood.surfaceElevated) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -565,6 +666,24 @@ fun HomeLauncherScreen(
                         Button(onClick = { viewModel.appsRepo.openDefaultHomeSettings() }) {
                             Text(if (isDefault) "Manage" else "Set")
                         }
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { showSettingsSheet = false; onOpenHomeUp() },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Home Up")
+                    }
+                    OutlinedButton(
+                        onClick = { showSettingsSheet = false; onOpenHonorGuard() },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("MagicOS")
                     }
                 }
                 Text("Dock Slots (${drawerConfig.dockColumns})", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
@@ -646,6 +765,7 @@ private fun PlacedHomeItemView(
     onOpenClockCreator: () -> Unit,
     onOpenWidgetCustomizer: () -> Unit,
     onOpenCompanionStudio: () -> Unit,
+    onOpenMultiStar: () -> Unit,
     onEnterEditMode: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -774,7 +894,7 @@ private fun PlacedHomeItemView(
             HomeItemType.WIDGET_SPLIT_PAIRS -> {
                 CustomizableWidgetCard(
                     config = widgetBgConfig,
-                    modifier = Modifier.combinedClickable(onClick = {}, onLongClick = onEnterEditMode)
+                    modifier = Modifier.combinedClickable(onClick = { if (!editMode) onOpenMultiStar() }, onLongClick = onEnterEditMode)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -830,13 +950,14 @@ private fun PlacedHomeItemView(
             }
         }
 
-        // Remove badge in Edit Mode
+        // Remove badge in Edit Mode (preserves 48dp minimum touch target)
         if (editMode) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
+                    .minimumInteractiveComponentSize()
                     .size(22.dp)
                     .clickable(onClick = onRemove)
             ) {
@@ -851,6 +972,8 @@ private fun PlacedHomeItemView(
 private fun AddToSlotSheet(
     slot: SlotTarget,
     allApps: List<InstalledApp>,
+    defaultFolderLayout: FolderOpenLayout,
+    homeCols: Int,
     onDismiss: () -> Unit,
     onPickApp: (InstalledApp) -> Unit,
     onCreateFolder: (String, FolderOpenLayout, FolderPageStyle, List<String>) -> Unit,
@@ -859,9 +982,13 @@ private fun AddToSlotSheet(
     val mood = LocalMoodTheme.current
     var tab by remember { mutableStateOf(0) } // 0: App, 1: Folder, 2: Widget
     var folderName by remember { mutableStateOf("") }
-    var openLayout by remember { mutableStateOf(FolderOpenLayout.RING) }
+    var appQuery by remember { mutableStateOf("") }
+    var openLayout by remember(defaultFolderLayout) { mutableStateOf(defaultFolderLayout) }
     var pageStyle by remember { mutableStateOf(FolderPageStyle.MINI_GRID) }
     var pickedForFolder by remember { mutableStateOf(setOf<String>()) }
+    val filteredApps = remember(allApps, appQuery) {
+        if (appQuery.isBlank()) allApps else allApps.filter { it.label.contains(appQuery, ignoreCase = true) }
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = mood.surface) {
         Column(
@@ -884,11 +1011,19 @@ private fun AddToSlotSheet(
 
             when (tab) {
                 0 -> {
+                    OutlinedTextField(
+                        value = appQuery,
+                        onValueChange = { appQuery = it },
+                        placeholder = { Text("Search apps...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().height(300.dp),
+                        modifier = Modifier.fillMaxWidth().height(280.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        items(allApps, key = { it.packageName }) { app ->
+                        items(filteredApps, key = { it.packageName }) { app ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -949,16 +1084,16 @@ private fun AddToSlotSheet(
 
                 2 -> {
                     WidgetChoiceRow("Custom Clock Widget", "Your animated clock & handwriting font", Icons.Default.Schedule) {
-                        onPickWidget(HomeItemType.WIDGET_CLOCK, 4)
+                        onPickWidget(HomeItemType.WIDGET_CLOCK, homeCols)
                     }
                     WidgetChoiceRow("Interactive Companion", "Leans with phone tilt & time mood", Icons.Default.Face) {
-                        onPickWidget(HomeItemType.WIDGET_COMPANION, 4)
+                        onPickWidget(HomeItemType.WIDGET_COMPANION, homeCols)
                     }
                     WidgetChoiceRow("Smart Suggested Apps", "Learns your top apps by hour", Icons.Default.Widgets) {
-                        onPickWidget(HomeItemType.WIDGET_SUGGESTED, 4)
+                        onPickWidget(HomeItemType.WIDGET_SUGGESTED, homeCols)
                     }
                     WidgetChoiceRow("Honor Split Pairs Bar", "One-tap adjacent multitasking", Icons.Default.Splitscreen) {
-                        onPickWidget(HomeItemType.WIDGET_SPLIT_PAIRS, 4)
+                        onPickWidget(HomeItemType.WIDGET_SPLIT_PAIRS, homeCols)
                     }
                 }
             }

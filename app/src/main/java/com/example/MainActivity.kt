@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
@@ -45,8 +47,11 @@ import com.example.ui.screens.ClockCreatorScreen
 import com.example.ui.screens.CompanionStudioScreen
 import com.example.ui.screens.HandwritingFontScreen
 import com.example.ui.screens.HomeLauncherScreen
+import com.example.ui.screens.HomeUpScreen
+import com.example.ui.screens.HonorGuardScreen
 import com.example.ui.screens.LockScreenStudioScreen
 import com.example.ui.screens.MoodThemeScreen
+import com.example.ui.screens.MultiStarScreen
 import com.example.ui.screens.StudioDestination
 import com.example.ui.screens.StudioHubScreen
 import com.example.ui.screens.WidgetCustomizerScreen
@@ -89,6 +94,13 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     val toastMsg by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val homeUp by viewModel.homeUpConfig.collectAsStateWithLifecycle()
+
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshInstalledApps()
+        viewModel.refreshHonorHealth()
+        onPauseOrDispose {}
+    }
 
     LaunchedEffect(toastMsg) {
         val msg = toastMsg
@@ -131,6 +143,9 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
                 onOpenClockCreator = { activeSubScreen = StudioDestination.CLOCK_CREATOR },
                 onOpenWidgetCustomizer = { activeSubScreen = StudioDestination.WIDGET_CUSTOMIZER },
                 onOpenCompanionStudio = { activeSubScreen = StudioDestination.COMPANION_STUDIO },
+                onOpenHomeUp = { activeSubScreen = StudioDestination.HOME_UP },
+                onOpenMultiStar = { activeSubScreen = StudioDestination.MULTISTAR },
+                onOpenHonorGuard = { activeSubScreen = StudioDestination.HONOR_GUARD },
             )
 
             // Swipe-Up App Drawer Overlay (Horizontal paged OR Vertical scroll)
@@ -189,7 +204,8 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
                         color = mood.surfaceElevated.copy(alpha = 0.9f),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 42.dp, end = 16.dp)
+                            .statusBarsPadding()
+                            .padding(top = homeUp.extraMagicCapsuleTopDp.dp + 10.dp, end = 16.dp)
                     ) {
                         IconButton(onClick = { route = OverlayRoute.HOME }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Home", tint = mood.onSurface)
@@ -227,6 +243,18 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
                         onBack = { activeSubScreen = null }
                     )
                     StudioDestination.COMPANION_STUDIO -> CompanionStudioScreen(
+                        viewModel = viewModel,
+                        onBack = { activeSubScreen = null }
+                    )
+                    StudioDestination.HOME_UP -> HomeUpScreen(
+                        viewModel = viewModel,
+                        onBack = { activeSubScreen = null }
+                    )
+                    StudioDestination.MULTISTAR -> MultiStarScreen(
+                        viewModel = viewModel,
+                        onBack = { activeSubScreen = null }
+                    )
+                    StudioDestination.HONOR_GUARD -> HonorGuardScreen(
                         viewModel = viewModel,
                         onBack = { activeSubScreen = null }
                     )

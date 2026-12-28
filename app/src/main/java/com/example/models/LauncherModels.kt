@@ -367,3 +367,52 @@ data class SplitAppPair(
     val firstPackage: String,
     val secondPackage: String,
 )
+
+enum class DockStyle(val displayName: String) {
+    GLASS("Glass Pill"),
+    SOLID("Solid Card"),
+    TRANSLUCENT("Soft Mist"),
+    INVISIBLE("Floating Bare")
+}
+
+enum class HomeGestureAction(val displayName: String) {
+    NONE("None"),
+    NOTIFICATIONS("Notifications"),
+    APP_DRAWER("App Drawer"),
+    PRISM_STUDIO("Prism Studio"),
+    LOCK_STUDIO("Lock Studio"),
+    EDIT_PAGE("Edit Home Page"),
+    MULTISTAR("Honor Split Hub")
+}
+
+enum class EdgeHandleSide(val displayName: String) {
+    RIGHT("Right Edge"),
+    LEFT("Left Edge")
+}
+
+enum class WallpaperTarget(val displayName: String) {
+    BOTH("Lock & Home"),
+    LOCK_ONLY("Lock Only"),
+    HOME_ONLY("Home Only")
+}
+
+/**
+ * Good Lock Home Up + One Hand Operation+ configuration tailored for Honor MagicOS phones.
+ * Default grid starts strictly at 6 rows x 4 columns with clean empty Dock & page.
+ */
+data class HomeUpConfig(
+    val homeRows: Int = 6,
+    val homeCols: Int = 4,
+    val dockStyle: DockStyle = DockStyle.GLASS,
+    val defaultFolderLayout: FolderOpenLayout = FolderOpenLayout.RING,
+    val swipeDownAction: HomeGestureAction = HomeGestureAction.NOTIFICATIONS,
+    val doubleTapAction: HomeGestureAction = HomeGestureAction.EDIT_PAGE,
+    val edgeHandleEnabled: Boolean = true,
+    val edgeHandleSide: EdgeHandleSide = EdgeHandleSide.RIGHT,
+    val edgeHandleVerticalBias: Float = 0.56f,
+    val edgeHandleAction: HomeGestureAction = HomeGestureAction.PRISM_STUDIO,
+    val edgeHandleOpacity: Float = 0.72f,
+    val extraMagicCapsuleTopDp: Float = 0f,
+    val hapticFeedback: Boolean = true,
+)
+

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -49,6 +50,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -241,6 +243,7 @@ fun FolderOverlay(
 
     var revealed by remember { mutableStateOf(false) }
     LaunchedEffect(folder.id) { revealed = true }
+    BackHandler(onBack = onDismiss)
 
     val progress by animateFloatAsState(
         targetValue = if (revealed) 1f else 0f,
@@ -532,10 +535,11 @@ fun FolderCustomizerSheet(
             }
 
             Text("Tint Color", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 FolderTintSwatches.forEach { hex ->
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(34.dp)
                             .clip(CircleShape)
                             .background(Color(hex))

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,6 +61,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,6 +93,7 @@ import com.example.models.ClockFontChoice
 import com.example.models.LiveEffectType
 import com.example.models.LockScreenConfig
 import com.example.models.WallpaperPreset
+import com.example.models.WallpaperTarget
 import com.example.ui.PrismLockViewModel
 import com.example.ui.components.GlassChip
 import com.example.ui.components.fontFamilyFor
@@ -118,6 +122,8 @@ fun LockScreenStudioScreen(
 
     var fullscreen by remember { mutableStateOf(false) }
     var activeTab by remember { mutableIntStateOf(0) } // 0: Wallpaper, 1: 3D Depth, 2: Clock, 3: Live FX
+    var wallpaperTarget by remember { mutableStateOf(WallpaperTarget.BOTH) }
+    BackHandler(enabled = fullscreen) { fullscreen = false }
 
     var baseBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var fgCutoutBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -173,6 +179,7 @@ fun LockScreenStudioScreen(
     }
 
     val statusPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     if (fullscreen) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -206,7 +213,7 @@ fun LockScreenStudioScreen(
             .background(mood.background)
             .widthIn(max = 640.dp)
             .verticalScroll(rememberScrollState())
-            .padding(top = statusPadding + 12.dp, bottom = 112.dp)
+            .padding(top = statusPadding + 12.dp, bottom = navPadding + 32.dp)
     ) {
         Row(
             modifier = Modifier
@@ -405,10 +412,11 @@ fun LockScreenStudioScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             LockClockSwatches.forEach { hex ->
                                 Box(
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .size(36.dp)
                                         .clip(CircleShape)
                                         .background(Color(hex))
@@ -448,14 +456,23 @@ fun LockScreenStudioScreen(
                 }
 
                 Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WallpaperTarget.entries.forEach { tgt ->
+                        GlassChip(
+                            label = tgt.displayName,
+                            selected = wallpaperTarget == tgt,
+                            onClick = { wallpaperTarget = tgt }
+                        )
+                    }
+                }
                 Button(
-                    onClick = { viewModel.applyLockWallpaperToSystem(config) },
+                    onClick = { viewModel.applyLockWallpaperToSystem(config, wallpaperTarget) },
                     modifier = Modifier.fillMaxWidth().height(50.dp).testTag("apply_wallpaper_button"),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Icon(Icons.Default.Wallpaper, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Set Wallpaper on Phone")
+                    Text("Set Wallpaper (${wallpaperTarget.displayName})")
                 }
             }
         }

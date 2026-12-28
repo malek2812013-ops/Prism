@@ -29,8 +29,14 @@ import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Splitscreen
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,7 +58,10 @@ enum class StudioDestination {
     HANDWRITING_FONT,
     CLOCK_CREATOR,
     WIDGET_CUSTOMIZER,
-    COMPANION_STUDIO
+    COMPANION_STUDIO,
+    HOME_UP,
+    MULTISTAR,
+    HONOR_GUARD,
 }
 
 @Composable
@@ -66,6 +75,10 @@ fun StudioHubScreen(
     val savedClocks by viewModel.savedClocks.collectAsStateWithLifecycle()
     val widgetBg by viewModel.widgetBgConfig.collectAsStateWithLifecycle()
     val companion by viewModel.companionConfig.collectAsStateWithLifecycle()
+    val homeUp by viewModel.homeUpConfig.collectAsStateWithLifecycle()
+    val splitPairs by viewModel.splitPairs.collectAsStateWithLifecycle()
+    val honorHealth by viewModel.honorHealth.collectAsStateWithLifecycle()
+    val smartInsight by viewModel.smartInsightState.collectAsStateWithLifecycle()
     val statusPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     Box(
@@ -79,7 +92,7 @@ fun StudioHubScreen(
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter),
             contentPadding = PaddingValues(
-                top = statusPadding + 12.dp,
+                top = statusPadding + homeUp.extraMagicCapsuleTopDp.dp + 12.dp,
                 start = 16.dp,
                 end = 16.dp,
                 bottom = 116.dp
@@ -87,15 +100,33 @@ fun StudioHubScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Column {
-                    Text("Prism Studio", style = MaterialTheme.typography.headlineMedium, color = mood.onSurface)
+                Column(modifier = Modifier.padding(end = 52.dp)) {
+                    Text("PrismLock Studio", style = MaterialTheme.typography.headlineMedium, color = mood.onSurface)
                     Text(
-                        "Good Lock-grade creative modules built for your Honor phone",
+                        "Good Lock-grade customization built for Honor MagicOS",
                         style = MaterialTheme.typography.bodyMedium,
                         color = mood.onSurfaceMuted
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
+            }
+
+            // Honor MagicOS Guard banner
+            item {
+                val readyCount = listOf(honorHealth.isDefaultHome, honorHealth.isBatteryUnrestricted, honorHealth.notificationsEnabled).count { it }
+                StudioWideCard(
+                    title = "MagicOS Guard",
+                    subtitle = if (viewModel.honorDeviceInfo.isHonorOrHuawei) {
+                        "Handle Honor autostart, battery, notch & launcher restrictions"
+                    } else {
+                        "Launcher health, battery protection & safe area settings"
+                    },
+                    badge = "$readyCount/3 ready",
+                    icon = Icons.Default.Shield,
+                    accent = if (readyCount == 3) Color(0xFF34D399) else Color(0xFFF59E0B),
+                    onClick = { onOpenDestination(StudioDestination.HONOR_GUARD) },
+                    modifier = Modifier.testTag("studio_card_honor_guard")
+                )
             }
 
             // Hero AI Icon Generator card
@@ -146,6 +177,30 @@ fun StudioHubScreen(
                         }
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = mood.primary)
                     }
+                }
+            }
+
+            // Good Lock Core Modules: Home Up + MultiStar
+            item {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StudioModuleCard(
+                        title = "Home Up",
+                        subtitle = "Grid, dock, gestures & edge handle",
+                        badge = "${homeUp.homeRows}×${homeUp.homeCols}",
+                        icon = Icons.Default.Tune,
+                        accent = mood.primary,
+                        onClick = { onOpenDestination(StudioDestination.HOME_UP) },
+                        modifier = Modifier.weight(1f).testTag("studio_card_home_up")
+                    )
+                    StudioModuleCard(
+                        title = "MultiStar Split",
+                        subtitle = "Side-by-side app pairs for Honor",
+                        badge = "${splitPairs.size} pairs",
+                        icon = Icons.Default.Splitscreen,
+                        accent = mood.secondary,
+                        onClick = { onOpenDestination(StudioDestination.MULTISTAR) },
+                        modifier = Modifier.weight(1f).testTag("studio_card_multistar")
+                    )
                 }
             }
 
@@ -206,6 +261,61 @@ fun StudioHubScreen(
                     onClick = { onOpenDestination(StudioDestination.COMPANION_STUDIO) },
                     modifier = Modifier.testTag("studio_card_companion")
                 )
+            }
+
+            // Live Gemini Smart Layout Advisor card (connects SmartSuggestionAiService!)
+            item {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = mood.surface,
+                    border = BorderStroke(1.dp, mood.secondary.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Smart Layout Advisor", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
+                        when (val st = smartInsight) {
+                            is com.example.ui.SmartInsightUiState.Idle -> {
+                                Text(
+                                    "Ask Gemini for a tailored Honor layout, widget combo & mood based on your usage habits.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = mood.onSurfaceMuted
+                                )
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = { viewModel.requestSmartInsight() },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.testTag("smart_insight_button")
+                                ) {
+                                    Text("Get Smart Suggestion")
+                                }
+                            }
+                            is com.example.ui.SmartInsightUiState.Loading -> {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = mood.primary)
+                                    Text("Analyzing your usage pattern...", style = MaterialTheme.typography.bodySmall, color = mood.onSurfaceMuted)
+                                }
+                            }
+                            is com.example.ui.SmartInsightUiState.Success -> {
+                                Text(st.insight.headline, style = MaterialTheme.typography.titleSmall, color = mood.primary)
+                                Text("Widget: ${st.insight.suggestedWidget}", style = MaterialTheme.typography.bodySmall, color = mood.onSurface)
+                                Text(st.insight.tip, style = MaterialTheme.typography.bodySmall, color = mood.onSurfaceMuted)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    androidx.compose.material3.Button(onClick = { viewModel.applyRecommendedMood(st.insight.recommendedMood) }) {
+                                        Text("Apply ${st.insight.recommendedMood}")
+                                    }
+                                    androidx.compose.material3.OutlinedButton(onClick = { viewModel.requestSmartInsight() }) {
+                                        Text("Refresh")
+                                    }
+                                }
+                            }
+                            is com.example.ui.SmartInsightUiState.Error -> {
+                                Text(st.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                androidx.compose.material3.OutlinedButton(onClick = { viewModel.requestSmartInsight() }) {
+                                    Text("Retry")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

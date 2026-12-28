@@ -15,12 +15,16 @@ import com.example.ai.SmartLauncherInsight
 import com.example.ai.SmartSuggestionAiService
 import com.example.data.AppUsageEntity
 import com.example.data.CustomIconEntity
+import com.example.data.HonorCompatHelper
+import com.example.data.HonorDeviceInfo
+import com.example.data.HonorHealthStatus
 import com.example.data.InstalledAppsRepository
 import com.example.data.LauncherDatabase
 import com.example.data.LauncherPreferences
 import com.example.data.LauncherRepository
 import com.example.data.RawInstalledApp
 import com.example.data.SavedClockEntity
+import com.example.graphics.DepthMaskProcessor
 import com.example.models.ClockAnimation
 import com.example.models.ClockConfig
 import com.example.models.ClockFontChoice
@@ -32,6 +36,7 @@ import com.example.models.FolderPageStyle
 import com.example.models.GlyphStroke
 import com.example.models.HomeItemType
 import com.example.models.HomeSlotItem
+import com.example.models.HomeUpConfig
 import com.example.models.IconShapeType
 import com.example.models.InstalledApp
 import com.example.models.LauncherFolder
@@ -40,6 +45,7 @@ import com.example.models.MoodTheme
 import com.example.models.SplitAppPair
 import com.example.models.TimeMood
 import com.example.models.WallpaperPreset
+import com.example.models.WallpaperTarget
 import com.example.models.WidgetBgConfig
 import com.example.sensors.TiltSensorManager
 import com.example.sensors.TiltState
@@ -99,6 +105,16 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
 
     val companionConfig: StateFlow<CompanionConfig> = repo.companionConfig
         .stateIn(viewModelScope, SharingStarted.Eagerly, CompanionConfig())
+
+    val homeUpConfig: StateFlow<HomeUpConfig> = repo.homeUpConfig
+        .stateIn(viewModelScope, SharingStarted.Eagerly, HomeUpConfig())
+
+    val honorDeviceInfo: HonorDeviceInfo = HonorCompatHelper.getDeviceInfo()
+
+    private val _honorHealth = MutableStateFlow(
+        HonorCompatHelper.checkHealth(application, appsRepo.isDefaultHomeLauncher())
+    )
+    val honorHealth: StateFlow<HonorHealthStatus> = _honorHealth.asStateFlow()
 
     val customIcons: StateFlow<List<CustomIconEntity>> = repo.customIconsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -171,6 +187,10 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             rawApps.value = appsRepo.loadLaunchableApps()
         }
+    }
+
+    fun refreshHonorHealth() {
+        _honorHealth.value = HonorCompatHelper.checkHealth(getApplication(), appsRepo.isDefaultHomeLauncher())
     }
 
     fun consumeToast() {
@@ -263,6 +283,12 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
     fun updateCompanionConfig(transform: (CompanionConfig) -> CompanionConfig) {
         viewModelScope.launch {
             repo.preferences.setCompanionConfig(transform(companionConfig.value))
+        }
+    }
+
+    fun updateHomeUpConfig(transform: (HomeUpConfig) -> HomeUpConfig) {
+        viewModelScope.launch {
+            repo.preferences.setHomeUpConfig(transform(homeUpConfig.value))
         }
     }
 
@@ -404,30 +430,45 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         postToast("Switched mood to ${mood.displayName}")
     }
 
-    fun applyLockWallpaperToSystem(config: LockScreenConfig) {
+    fun applyLockWallpaperToSystem(
+        config: LockScreenConfig,
+        target: WallpaperTarget = WallpaperTarget.BOTH,
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val wm = WallpaperManager.getInstance(getApplication())
-                val bitmap: Bitmap? = when (config.wallpaperPreset) {
-                    WallpaperPreset.CUSTOM_PHOTO -> config.customWallpaperUri?.let { uriStr ->
-                        val uri = android.net.Uri.parse(uriStr)
-                        getApplication<Application>().contentResolver.openInputStream(uri)?.use {
-                            BitmapFactory.decodeStream(it)
+                val app = getApplication<Application>()
+                val wm = WallpaperManager.getInstance(app)
+                val drawableRes = when (config.wallpaperPreset) {
+                    WallpaperPreset.PRISM_PEAK -> R.drawable.img_wallpaper_prism
+                    WallpaperPreset.MONSTERA_CRYSTAL -> R.drawable.img_wallpaper_botanical
+                    WallpaperPreset.NEBULA_ASTRONAUT -> R.drawable.img_wallpaper_astronaut
+                    WallpaperPreset.CUSTOM_PHOTO -> null
+                }
+                // Downsample safely to avoid OOM crashes on high-megapixel Honor cameras (50MP/200MP)
+                val bitmap: Bitmap? = DepthMaskProcessor.decodeSampledWallpaper(
+                    context = app,
+                    drawableResId = drawableRes,
+                    customUri = if (config.wallpaperPreset == WallpaperPreset.CUSTOM_PHOTO) config.customWallpaperUri else null,
+                    maxDimen = 2048
+                )
+                if (bitmap != null) {
+                    val flags = when (target) {
+                        WallpaperTarget.LOCK_ONLY -> WallpaperManager.FLAG_LOCK
+                        WallpaperTarget.HOME_ONLY -> WallpaperManager.FLAG_SYSTEM
+                        WallpaperTarget.BOTH -> WallpaperManager.FLAG_LOCK or WallpaperManager.FLAG_SYSTEM
+                    }
+                    try {
+                        wm.setBitmap(bitmap, null, true, flags)
+                        postToast("Wallpaper applied (${target.displayName})")
+                    } catch (sec: Exception) {
+                        // Some MagicOS builds restrict FLAG_LOCK separately — gracefully fall back to BOTH
+                        if (target == WallpaperTarget.LOCK_ONLY) {
+                            wm.setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK or WallpaperManager.FLAG_SYSTEM)
+                            postToast("MagicOS required setting both Lock & Home")
+                        } else {
+                            throw sec
                         }
                     }
-                    WallpaperPreset.PRISM_PEAK -> BitmapFactory.decodeResource(
-                        getApplication<Application>().resources, R.drawable.img_wallpaper_prism
-                    )
-                    WallpaperPreset.MONSTERA_CRYSTAL -> BitmapFactory.decodeResource(
-                        getApplication<Application>().resources, R.drawable.img_wallpaper_botanical
-                    )
-                    WallpaperPreset.NEBULA_ASTRONAUT -> BitmapFactory.decodeResource(
-                        getApplication<Application>().resources, R.drawable.img_wallpaper_astronaut
-                    )
-                }
-                if (bitmap != null) {
-                    wm.setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK or WallpaperManager.FLAG_SYSTEM)
-                    postToast("Wallpaper applied to Lock & Home")
                 } else {
                     postToast("Pick a wallpaper first")
                 }
@@ -464,17 +505,19 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun placeWidgetAt(row: Int, col: Int, type: HomeItemType, spanCols: Int = 4) {
+    fun placeWidgetAt(row: Int, col: Int, type: HomeItemType, spanCols: Int = homeUpConfig.value.homeCols) {
         viewModelScope.launch {
+            val cols = homeUpConfig.value.homeCols
+            val safeSpan = spanCols.coerceIn(1, cols)
             val id = java.util.UUID.randomUUID().toString()
-            val safeCol = if (spanCols >= 4) 0 else col.coerceIn(0, 4 - spanCols)
+            val safeCol = if (safeSpan >= cols) 0 else col.coerceIn(0, cols - safeSpan)
             repo.upsertHomeItem(
                 HomeSlotItem(
                     id = id,
-                    row = row,
+                    row = row.coerceIn(0, homeUpConfig.value.homeRows - 1),
                     col = safeCol,
                     isDock = false,
-                    spanCols = spanCols,
+                    spanCols = safeSpan,
                     itemType = type,
                 )
             )
@@ -482,12 +525,25 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun placeClockWidgetOnHome() {
+        val exists = homeItems.value.any { !it.isDock && it.itemType == HomeItemType.WIDGET_CLOCK }
+        if (exists) {
+            postToast("Clock widget updated on Home")
+            return
+        }
+        val rows = homeUpConfig.value.homeRows
+        val cols = homeUpConfig.value.homeCols
+        val occupiedRows = homeItems.value.filter { !it.isDock }.map { it.row }.toSet()
+        val freeRow = (0 until rows).firstOrNull { it !in occupiedRows } ?: 0
+        placeWidgetAt(row = freeRow, col = 0, type = HomeItemType.WIDGET_CLOCK, spanCols = cols)
+    }
+
     fun createAndPlaceFolder(
         row: Int,
         col: Int,
         isDock: Boolean,
         name: String,
-        openLayout: FolderOpenLayout = FolderOpenLayout.RING,
+        openLayout: FolderOpenLayout = homeUpConfig.value.defaultFolderLayout,
         pageStyle: FolderPageStyle = FolderPageStyle.MINI_GRID,
         iconShape: IconShapeType = drawerConfig.value.iconShape,
         tintHex: Long = moodTheme.value.primaryHex,
@@ -551,22 +607,26 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
     fun moveHomeItemTo(item: HomeSlotItem, targetRow: Int, targetCol: Int, targetDock: Boolean) {
         viewModelScope.launch {
             repo.removeHomeItem(item.id)
-            val safeCol = if (item.spanCols >= 4) 0 else targetCol.coerceIn(0, (if (targetDock) drawerConfig.value.dockColumns else 4) - item.spanCols)
-            repo.upsertHomeItem(item.copy(row = targetRow, col = safeCol, isDock = targetDock))
+            val cols = if (targetDock) drawerConfig.value.dockColumns else homeUpConfig.value.homeCols
+            val safeCol = if (item.spanCols >= cols) 0 else targetCol.coerceIn(0, cols - item.spanCols)
+            val safeRow = if (targetDock) 0 else targetRow.coerceIn(0, homeUpConfig.value.homeRows - 1)
+            repo.upsertHomeItem(item.copy(row = safeRow, col = safeCol, isDock = targetDock))
         }
     }
 
     fun placeAppInFirstFreeHomeSlot(app: InstalledApp) {
+        val rows = homeUpConfig.value.homeRows
+        val cols = homeUpConfig.value.homeCols
         val current = homeItems.value.filter { !it.isDock }
         val occupied = buildSet {
             current.forEach { item ->
-                for (c in item.col until (item.col + item.spanCols).coerceAtMost(4)) {
+                for (c in item.col until (item.col + item.spanCols).coerceAtMost(cols)) {
                     add(item.row to c)
                 }
             }
         }
-        for (r in 0 until 6) {
-            for (c in 0 until 4) {
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
                 if ((r to c) !in occupied) {
                     placeAppAt(r, c, isDock = false, packageName = app.packageName)
                     postToast("Added ${app.label} to Home")
@@ -574,7 +634,7 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
         }
-        postToast("Home 6×4 page is full")
+        postToast("Home ${rows}×${cols} page is full")
     }
 
     fun placeAppInFirstFreeDockSlot(app: InstalledApp) {

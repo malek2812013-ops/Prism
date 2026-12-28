@@ -38,6 +38,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -148,12 +149,13 @@ fun ClockCreatorScreen(
                 shape = RoundedCornerShape(16.dp)
             )
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Accent", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
                 ClockColors.forEach { hex ->
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .minimumInteractiveComponentSize()
+                            .size(32.dp)
                             .clip(CircleShape)
                             .background(Color(hex))
                             .clickable {
@@ -202,7 +204,10 @@ fun ClockCreatorScreen(
             )
 
             Button(
-                onClick = { viewModel.pinClockPreset(presetName, clockConfig) },
+                onClick = {
+                    viewModel.pinClockPreset(presetName, clockConfig)
+                    viewModel.placeClockWidgetOnHome()
+                },
                 modifier = Modifier.fillMaxWidth().height(52.dp).testTag("pin_clock_home_button"),
                 shape = RoundedCornerShape(18.dp)
             ) {

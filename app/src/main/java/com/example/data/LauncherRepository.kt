@@ -43,6 +43,7 @@ class LauncherRepository(
     val clockConfig: Flow<ClockConfig> = preferences.clockConfig
     val lockScreenConfig: Flow<LockScreenConfig> = preferences.lockScreenConfig
     val companionConfig: Flow<CompanionConfig> = preferences.companionConfig
+    val homeUpConfig: Flow<com.example.models.HomeUpConfig> = preferences.homeUpConfig
 
     val usageFlow: Flow<List<AppUsageEntity>> = db.appUsageDao().observeAll()
     val customIconsFlow: Flow<List<CustomIconEntity>> = db.customIconDao().observeAll()
@@ -237,14 +238,20 @@ class LauncherRepository(
     }
 
     suspend fun upsertHomeItem(item: HomeSlotItem) {
-        db.homeItemDao().deleteAt(item.isDock, item.row, item.col)
+        val safeSpan = item.spanCols.coerceAtLeast(1)
+        db.homeItemDao().deleteOverlapping(
+            isDock = item.isDock,
+            row = item.row,
+            startCol = item.col,
+            endCol = item.col + safeSpan
+        )
         db.homeItemDao().upsert(
             HomeItemEntity(
                 id = item.id,
                 row = item.row,
                 col = item.col,
                 isDock = item.isDock,
-                spanCols = item.spanCols,
+                spanCols = safeSpan,
                 itemType = item.itemType.name,
                 packageName = item.packageName,
                 folderId = item.folderId,
