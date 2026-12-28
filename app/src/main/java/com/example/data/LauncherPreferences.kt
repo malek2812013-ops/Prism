@@ -30,6 +30,7 @@ import com.example.models.HomeThemePreset
 import com.example.models.HomeUpConfig
 import com.example.models.IconPackStyle
 import com.example.models.IconShapeType
+import com.example.models.LauncherLockMode
 import com.example.models.LiveEffectType
 import com.example.models.LockScreenConfig
 import com.example.models.MoodTheme
@@ -112,6 +113,10 @@ class LauncherPreferences(private val context: Context) {
         val LOCK_ONLY_CLOCK = booleanPreferencesKey("lock_only_clock")
         val LOCK_COVER_ON = booleanPreferencesKey("lock_cover_on")
         val LOCK_SMART_ADAPT = booleanPreferencesKey("lock_smart_adapt")
+        val LOCK_MIRROR_ON = booleanPreferencesKey("lock_mirror_on")
+        val LOCK_MIRROR_MODE = stringPreferencesKey("lock_mirror_mode")
+        val LOCK_MIRROR_SALT = stringPreferencesKey("lock_mirror_salt")
+        val LOCK_MIRROR_HASH = stringPreferencesKey("lock_mirror_hash")
 
         // Interactive Companion
         val COMP_STYLE = stringPreferencesKey("comp_style")
@@ -277,6 +282,10 @@ class LauncherPreferences(private val context: Context) {
             lockOnlyClock = prefs[Keys.LOCK_ONLY_CLOCK] ?: true,
             coverScreenEnabled = prefs[Keys.LOCK_COVER_ON] ?: false,
             smartAdaptEnabled = prefs[Keys.LOCK_SMART_ADAPT] ?: true,
+            mirrorLayerEnabled = prefs[Keys.LOCK_MIRROR_ON] ?: false,
+            mirrorLockMode = enumOrDefault(prefs[Keys.LOCK_MIRROR_MODE], LauncherLockMode.NONE),
+            mirrorSecretSalt = prefs[Keys.LOCK_MIRROR_SALT] ?: "",
+            mirrorSecretHash = prefs[Keys.LOCK_MIRROR_HASH] ?: "",
         )
     }
 
@@ -445,6 +454,10 @@ class LauncherPreferences(private val context: Context) {
             it[Keys.LOCK_ONLY_CLOCK] = config.lockOnlyClock
             it[Keys.LOCK_COVER_ON] = config.coverScreenEnabled
             it[Keys.LOCK_SMART_ADAPT] = config.smartAdaptEnabled
+            it[Keys.LOCK_MIRROR_ON] = config.mirrorLayerEnabled
+            it[Keys.LOCK_MIRROR_MODE] = config.mirrorLockMode.name
+            it[Keys.LOCK_MIRROR_SALT] = config.mirrorSecretSalt
+            it[Keys.LOCK_MIRROR_HASH] = config.mirrorSecretHash
         }
     }
 

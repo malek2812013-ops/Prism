@@ -95,12 +95,14 @@ import com.example.graphics.HandwrittenText
 import com.example.graphics.WallpaperSceneAnalysis
 import com.example.graphics.WallpaperSceneAnalyzer
 import com.example.models.ClockFontChoice
+import com.example.models.LauncherLockMode
 import com.example.models.LiveEffectType
 import com.example.models.LockScreenConfig
 import com.example.models.WallpaperPreset
 import com.example.models.WallpaperTarget
 import com.example.ui.PrismLockViewModel
 import com.example.ui.components.GlassChip
+import com.example.ui.components.LocalSecretSetupDialog
 import com.example.ui.components.fontFamilyFor
 import com.example.ui.components.rememberCurrentTimeMillis
 import com.example.ui.theme.LocalMoodTheme
@@ -118,6 +120,7 @@ private val LockClockSwatches = listOf(0xFFFFFFFF, 0xFF38BDF8, 0xFFFDE68A, 0xFFE
 fun LockScreenStudioScreen(
     viewModel: PrismLockViewModel,
     onBack: (() -> Unit)? = null,
+    onPreviewMirrorLayer: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val mood = LocalMoodTheme.current
@@ -128,6 +131,7 @@ fun LockScreenStudioScreen(
     var fullscreen by remember { mutableStateOf(false) }
     var activeTab by remember { mutableIntStateOf(0) } // 0: Wallpaper, 1: 3D Depth, 2: Clock, 3: Live FX
     var wallpaperTarget by remember { mutableStateOf(WallpaperTarget.BOTH) }
+    var secretSetupMode by remember { mutableStateOf<LauncherLockMode?>(null) }
     BackHandler(enabled = fullscreen) { fullscreen = false }
 
     var baseBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -565,7 +569,95 @@ fun LockScreenStudioScreen(
                     Text("Set Live 3D Clock Wallpaper")
                 }
 
-                // Real Android show-when-locked Cover Lock Screen launcher
+                // In-Launcher PrismLock Mirror & Preview Layer (strictly separate from system lock!)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = mood.surfaceElevated,
+                    border = BorderStroke(1.dp, mood.primary.copy(alpha = 0.28f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("In-Launcher Mirror Layer", style = MaterialTheme.typography.titleSmall, color = mood.onSurface)
+                                Text(
+                                    "Safe preview veil with single-progress mirror swipe. Never intercepts Android's system lock.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = mood.onSurfaceMuted
+                                )
+                            }
+                            Switch(
+                                checked = config.mirrorLayerEnabled,
+                                onCheckedChange = { on -> viewModel.updateLockScreenConfig { it.copy(mirrorLayerEnabled = on) } },
+                                modifier = Modifier.testTag("lock_mirror_enable_switch")
+                            )
+                        }
+
+                        Text("Optional Launcher Unlock", style = MaterialTheme.typography.labelMedium, color = mood.onSurfaceMuted)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(LauncherLockMode.entries) { mode ->
+                                GlassChip(
+                                    label = mode.displayName,
+                                    selected = config.mirrorLockMode == mode,
+                                    onClick = {
+                                        if (mode == LauncherLockMode.NONE) {
+                                            viewModel.updateLockScreenConfig { it.copy(mirrorLockMode = mode) }
+                                        } else {
+                                            val hasHash = config.mirrorSecretHash.isNotBlank() && config.mirrorLockMode == mode
+                                            if (!hasHash) {
+                                                secretSetupMode = mode
+                                            } else {
+                                                viewModel.updateLockScreenConfig { it.copy(mirrorLockMode = mode) }
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+
+                        if (config.mirrorLockMode != LauncherLockMode.NONE) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { secretSetupMode = config.mirrorLockMode },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(if (config.mirrorSecretHash.isNotBlank()) "Change ${config.mirrorLockMode.displayName}" else "Set ${config.mirrorLockMode.displayName}")
+                                }
+                                if (config.mirrorSecretHash.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            viewModel.updateLockScreenConfig {
+                                                it.copy(mirrorLockMode = LauncherLockMode.NONE, mirrorSecretSalt = "", mirrorSecretHash = "")
+                                            }
+                                            viewModel.showMessage("Cleared local launcher lock")
+                                        }
+                                    ) {
+                                        Text("Clear")
+                                    }
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = onPreviewMirrorLayer,
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("preview_mirror_layer_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Test Mirror Layer on Home")
+                        }
+                    }
+                }
+
+                // Optional standalone cover screen preview (clearly separate from system lock bypass)
                 OutlinedButton(
                     onClick = {
                         context.startActivity(Intent(context, PrismLockScreenActivity::class.java))
@@ -575,10 +667,10 @@ fun LockScreenStudioScreen(
                 ) {
                     Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Launch PrismLock Cover Screen")
+                    Text("Standalone Lock Preview Activity")
                 }
                 Text(
-                    text = "Security note: Android blocks overlays from mirroring touches onto your real PIN/Pattern keypad. Swiping up on PrismLock Cover Screen unlocks straight to Home if no lock is set, or opens Honor's real secure PIN/Pattern/Biometric prompt.",
+                    text = "System lock separation: PrismLock never intercepts or replaces Android's PIN/Pattern keypad. Use the In-Launcher Mirror Layer above for a safe, toggleable swipe preview and optional local launcher lock.",
                     style = MaterialTheme.typography.bodySmall,
                     color = mood.onSurfaceMuted
                 )
@@ -603,6 +695,24 @@ fun LockScreenStudioScreen(
                 }
             }
         }
+    }
+
+    secretSetupMode?.let { mode ->
+        LocalSecretSetupDialog(
+            mode = mode,
+            onDismiss = { secretSetupMode = null },
+            onSave = { salt, hash ->
+                viewModel.updateLockScreenConfig {
+                    it.copy(
+                        mirrorLockMode = mode,
+                        mirrorSecretSalt = salt,
+                        mirrorSecretHash = hash,
+                    )
+                }
+                secretSetupMode = null
+                viewModel.showMessage("${mode.displayName} saved locally in PrismLock")
+            }
+        )
     }
 }
 

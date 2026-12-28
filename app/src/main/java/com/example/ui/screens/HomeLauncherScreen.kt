@@ -167,6 +167,7 @@ fun HomeLauncherScreen(
     onOpenMultiStar: () -> Unit,
     onOpenHonorGuard: () -> Unit,
     onOpenThemePark: () -> Unit = {},
+    onOpenMirrorPreview: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -1101,6 +1102,44 @@ fun HomeLauncherScreen(
                         checked = drawerConfig.showLabels,
                         onCheckedChange = { show -> viewModel.updateDrawerConfig { it.copy(showLabels = show) } }
                     )
+                }
+                // Quick ON/OFF toggle for the experimental in-launcher PrismLock Preview Layer
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = mood.surfaceElevated,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("PrismLock Preview Layer", style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
+                                Text("In-launcher only (separate from system lock)", style = MaterialTheme.typography.bodySmall, color = mood.onSurfaceMuted)
+                            }
+                            Switch(
+                                checked = lockConfig.mirrorLayerEnabled,
+                                onCheckedChange = { on -> viewModel.updateLockScreenConfig { it.copy(mirrorLayerEnabled = on) } },
+                                modifier = Modifier.testTag("settings_mirror_layer_switch")
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showSettingsSheet = false
+                                onOpenMirrorPreview()
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("settings_mirror_preview_button")
+                        ) {
+                            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Preview Mirror Layer Now")
+                        }
+                    }
                 }
                 OutlinedButton(
                     onClick = {

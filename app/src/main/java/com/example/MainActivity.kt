@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -31,17 +33,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
+import com.example.data.LauncherPreferences
 import com.example.models.InstalledApp
 import com.example.ui.PrismLockViewModel
 import com.example.ui.components.EdgeLightingOverlay
+import com.example.ui.components.PrismLockMirrorOverlay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.example.ui.screens.AiIconGeneratorScreen
 import com.example.ui.screens.AppDrawerScreen
 import com.example.ui.screens.ClockCreatorScreen
@@ -106,11 +115,46 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
     var activeSubScreen by remember { mutableStateOf<StudioDestination?>(null) }
     var aiIconTargetApp by remember { mutableStateOf<InstalledApp?>(null) }
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val toastMsg by viewModel.toastMessage.collectAsStateWithLifecycle()
     val homeUp by viewModel.homeUpConfig.collectAsStateWithLifecycle()
+    val lockConfig by viewModel.lockScreenConfig.collectAsStateWithLifecycle()
+    val glyphs by viewModel.handwritingGlyphs.collectAsStateWithLifecycle()
+    val tilt by viewModel.tiltState.collectAsStateWithLifecycle()
     val edgeConfig by viewModel.edgeLightingConfig.collectAsStateWithLifecycle()
     val activeEdgeEvent by viewModel.activeEdgeEvent.collectAsStateWithLifecycle()
+
+    // Single shared progress (0f = PrismLock layer covering Home, 1f = Home fully revealed)
+    val mirrorProgress = remember { Animatable(1f) }
+    var mirrorLayerActive by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val persisted = runCatching { LauncherPreferences(context.applicationContext).lockScreenConfig.first() }.getOrNull()
+        if (persisted?.mirrorLayerEnabled == true) {
+            mirrorProgress.snapTo(0f)
+            mirrorLayerActive = true
+        }
+    }
+
+    LaunchedEffect(lockConfig.mirrorLayerEnabled) {
+        if (!lockConfig.mirrorLayerEnabled && mirrorLayerActive) {
+            // Instant fail-safe unlock whenever the quick toggle is turned OFF
+            mirrorProgress.animateTo(1f, tween(220))
+            mirrorLayerActive = false
+        }
+    }
+
+    val openMirrorPreview: () -> Unit = {
+        drawerOpen = false
+        activeSubScreen = null
+        route = OverlayRoute.HOME
+        scope.launch {
+            mirrorProgress.snapTo(0f)
+            mirrorLayerActive = true
+        }
+    }
 
     LifecycleResumeEffect(Unit) {
         viewModel.refreshInstalledApps()
@@ -150,20 +194,36 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
         }
     ) { _ ->
         Box(modifier = Modifier.fillMaxSize()) {
-            // Base empty-first 6x4 Home Launcher with empty Dock & swipe-up gesture
-            HomeLauncherScreen(
-                viewModel = viewModel,
-                onSwipeUpOpenDrawer = { drawerOpen = true },
-                onOpenLockStudio = { route = OverlayRoute.LOCK_STUDIO },
-                onOpenStudioHub = { route = OverlayRoute.STUDIO_HUB },
-                onOpenClockCreator = { activeSubScreen = StudioDestination.CLOCK_CREATOR },
-                onOpenWidgetCustomizer = { activeSubScreen = StudioDestination.WIDGET_CUSTOMIZER },
-                onOpenCompanionStudio = { activeSubScreen = StudioDestination.COMPANION_STUDIO },
-                onOpenHomeUp = { activeSubScreen = StudioDestination.HOME_UP },
-                onOpenMultiStar = { activeSubScreen = StudioDestination.MULTISTAR },
-                onOpenHonorGuard = { activeSubScreen = StudioDestination.HONOR_GUARD },
-                onOpenThemePark = { activeSubScreen = StudioDestination.THEME_PARK },
-            )
+            // Base customizable Home Launcher with mirrored transform driven by the SAME progress (0f..1f)
+            val mProg = mirrorProgress.value.coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        if (mirrorLayerActive) {
+                            val s = 0.90f + 0.10f * mProg
+                            scaleX = s
+                            scaleY = s
+                            translationY = (1f - mProg) * 48.dp.toPx()
+                            alpha = 0.45f + 0.55f * mProg
+                        }
+                    }
+            ) {
+                HomeLauncherScreen(
+                    viewModel = viewModel,
+                    onSwipeUpOpenDrawer = { drawerOpen = true },
+                    onOpenLockStudio = { route = OverlayRoute.LOCK_STUDIO },
+                    onOpenStudioHub = { route = OverlayRoute.STUDIO_HUB },
+                    onOpenClockCreator = { activeSubScreen = StudioDestination.CLOCK_CREATOR },
+                    onOpenWidgetCustomizer = { activeSubScreen = StudioDestination.WIDGET_CUSTOMIZER },
+                    onOpenCompanionStudio = { activeSubScreen = StudioDestination.COMPANION_STUDIO },
+                    onOpenHomeUp = { activeSubScreen = StudioDestination.HOME_UP },
+                    onOpenMultiStar = { activeSubScreen = StudioDestination.MULTISTAR },
+                    onOpenHonorGuard = { activeSubScreen = StudioDestination.HONOR_GUARD },
+                    onOpenThemePark = { activeSubScreen = StudioDestination.THEME_PARK },
+                    onOpenMirrorPreview = openMirrorPreview,
+                )
+            }
 
             // Swipe-Up App Drawer Overlay (Horizontal paged OR Vertical scroll)
             AnimatedVisibility(
@@ -198,7 +258,8 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
             ) {
                 LockScreenStudioScreen(
                     viewModel = viewModel,
-                    onBack = { route = OverlayRoute.HOME }
+                    onBack = { route = OverlayRoute.HOME },
+                    onPreviewMirrorLayer = openMirrorPreview,
                 )
             }
 
@@ -285,6 +346,20 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
                     )
                     null -> Unit
                 }
+            }
+
+            // In-launcher PrismLock Mirror & Preview Layer (zero system lock interception, single-progress animation)
+            if (mirrorLayerActive && route == OverlayRoute.HOME && activeSubScreen == null) {
+                PrismLockMirrorOverlay(
+                    config = lockConfig,
+                    handwritingGlyphs = glyphs,
+                    tilt = tilt,
+                    progress = mirrorProgress,
+                    onUnlocked = { mirrorLayerActive = false },
+                    onDisableLayer = {
+                        viewModel.updateLockScreenConfig { it.copy(mirrorLayerEnabled = false) }
+                    }
+                )
             }
 
             // Global live Edge Lighting+ overlay (triggers on incoming notifications & Test button)

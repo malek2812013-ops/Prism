@@ -407,6 +407,12 @@ data class ClockConfig(
     val depthBehindSubject: Boolean = false,
 )
 
+enum class LauncherLockMode(val displayName: String) {
+    NONE("Swipe Only"),
+    PIN("Local PIN"),
+    PATTERN("Local Pattern")
+}
+
 data class LockScreenConfig(
     val wallpaperPreset: WallpaperPreset = WallpaperPreset.PRISM_PEAK,
     val customWallpaperUri: String? = null,
@@ -431,6 +437,10 @@ data class LockScreenConfig(
     val lockOnlyClock: Boolean = true,
     val coverScreenEnabled: Boolean = false,
     val smartAdaptEnabled: Boolean = true,
+    val mirrorLayerEnabled: Boolean = false,
+    val mirrorLockMode: LauncherLockMode = LauncherLockMode.NONE,
+    val mirrorSecretSalt: String = "",
+    val mirrorSecretHash: String = "",
 )
 
 data class CompanionConfig(
