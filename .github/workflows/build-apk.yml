@@ -63,14 +63,17 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
       - name: Prepare debug keystore
+        shell: bash
         run: |
-          if [ -f debug.keystore ]; then
+          if [ -s debug.keystore ]; then
             echo "Using existing debug.keystore"
-          elif [ -f debug.keystore.base64 ]; then
+          elif [ -s debug.keystore.base64 ]; then
             echo "Decoding debug.keystore.base64"
-            base64 -d debug.keystore.base64 > debug.keystore
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
           else
             echo "Generating runner-only debug.keystore"
             keytool -genkeypair -v \
@@ -84,11 +87,19 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew
-
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+        shell: bash
+        run: |
+          set -e
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "Building with Gradle Wrapper (./gradlew)"
+            chmod +x gradlew
+            ./gradlew :app:assembleDebug --no-daemon
+          else
+            echo "gradlew missing in repo; building with installed Gradle"
+            gradle --version
+            gradle :app:assembleDebug --no-daemon
+          fi
 
       - name: Upload PrismLock APK artifact
         uses: actions/upload-artifact@v4
