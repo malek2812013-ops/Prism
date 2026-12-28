@@ -5,9 +5,15 @@ import android.graphics.Bitmap
 import com.example.models.ClockConfig
 import com.example.models.CompanionConfig
 import com.example.models.DrawerConfig
+import com.example.models.FolderOpenLayout
+import com.example.models.FolderPageStyle
 import com.example.models.GlyphSerializer
 import com.example.models.GlyphStroke
+import com.example.models.HomeItemType
+import com.example.models.HomeSlotItem
+import com.example.models.IconShapeType
 import com.example.models.InstalledApp
+import com.example.models.LauncherFolder
 import com.example.models.LockScreenConfig
 import com.example.models.MoodTheme
 import com.example.models.SplitAppPair
@@ -51,6 +57,37 @@ class LauncherRepository(
             val ch = e.charKey.firstOrNull() ?: return@mapNotNull null
             ch to GlyphSerializer.decode(e.strokesJson)
         }.toMap()
+    }
+
+    val foldersFlow: Flow<List<LauncherFolder>> = db.folderDao().observeAll().map { entities ->
+        entities.map { e ->
+            LauncherFolder(
+                id = e.id,
+                name = e.name,
+                openLayout = runCatching { FolderOpenLayout.valueOf(e.openLayout) }.getOrDefault(FolderOpenLayout.RING),
+                pageStyle = runCatching { FolderPageStyle.valueOf(e.pageStyle) }.getOrDefault(FolderPageStyle.MINI_GRID),
+                iconShape = runCatching { IconShapeType.valueOf(e.iconShape) }.getOrDefault(IconShapeType.SQUIRCLE),
+                tintHex = e.tintHex,
+                tintAlpha = e.tintAlpha,
+                showLabel = e.showLabel,
+                appPackages = e.appPackagesCsv.split(",").filter { it.isNotBlank() }
+            )
+        }
+    }
+
+    val homeItemsFlow: Flow<List<HomeSlotItem>> = db.homeItemDao().observeAll().map { entities ->
+        entities.map { e ->
+            HomeSlotItem(
+                id = e.id,
+                row = e.row,
+                col = e.col,
+                isDock = e.isDock,
+                spanCols = e.spanCols,
+                itemType = runCatching { HomeItemType.valueOf(e.itemType) }.getOrDefault(HomeItemType.APP),
+                packageName = e.packageName,
+                folderId = e.folderId,
+            )
+        }
     }
 
     suspend fun recordAppLaunch(packageName: String) {
@@ -197,5 +234,50 @@ class LauncherRepository(
 
     suspend fun deleteClockPreset(id: Long) {
         db.savedClockDao().deleteById(id)
+    }
+
+    suspend fun upsertHomeItem(item: HomeSlotItem) {
+        db.homeItemDao().deleteAt(item.isDock, item.row, item.col)
+        db.homeItemDao().upsert(
+            HomeItemEntity(
+                id = item.id,
+                row = item.row,
+                col = item.col,
+                isDock = item.isDock,
+                spanCols = item.spanCols,
+                itemType = item.itemType.name,
+                packageName = item.packageName,
+                folderId = item.folderId,
+            )
+        )
+    }
+
+    suspend fun removeHomeItem(id: String) {
+        db.homeItemDao().deleteById(id)
+    }
+
+    suspend fun clearHomeLayout() {
+        db.homeItemDao().clearAll()
+    }
+
+    suspend fun upsertFolder(folder: LauncherFolder) {
+        db.folderDao().upsert(
+            FolderEntity(
+                id = folder.id,
+                name = folder.name,
+                openLayout = folder.openLayout.name,
+                pageStyle = folder.pageStyle.name,
+                iconShape = folder.iconShape.name,
+                tintHex = folder.tintHex,
+                tintAlpha = folder.tintAlpha,
+                showLabel = folder.showLabel,
+                appPackagesCsv = folder.appPackages.distinct().joinToString(","),
+            )
+        )
+    }
+
+    suspend fun deleteFolder(folderId: String) {
+        db.homeItemDao().deleteByFolderId(folderId)
+        db.folderDao().deleteById(folderId)
     }
 }

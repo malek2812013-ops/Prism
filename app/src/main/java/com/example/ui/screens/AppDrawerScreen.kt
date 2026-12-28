@@ -4,8 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,11 +27,17 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Dock
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Splitscreen
 import androidx.compose.material.icons.filled.Tune
@@ -62,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.models.DrawerDensity
+import com.example.models.DrawerScrollOrientation
 import com.example.models.IconPackStyle
 import com.example.models.IconShapeType
 import com.example.models.InstalledApp
@@ -69,6 +76,7 @@ import com.example.ui.PrismLockViewModel
 import com.example.ui.components.AppIconTile
 import com.example.ui.components.GlassChip
 import com.example.ui.theme.LocalMoodTheme
+import kotlin.math.ceil
 
 private enum class DrawerFilter(val label: String) {
     ALL("All Apps"),
@@ -81,6 +89,9 @@ private enum class DrawerFilter(val label: String) {
 fun AppDrawerScreen(
     viewModel: PrismLockViewModel,
     onCreateAiIconForApp: (InstalledApp) -> Unit,
+    onCloseDrawer: (() -> Unit)? = null,
+    onPlaceOnHome: ((InstalledApp) -> Unit)? = null,
+    onPlaceOnDock: ((InstalledApp) -> Unit)? = null,
 ) {
     val mood = LocalMoodTheme.current
     val allApps by viewModel.installedApps.collectAsStateWithLifecycle()
@@ -109,23 +120,28 @@ fun AppDrawerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(mood.background)
+            .background(mood.background.copy(alpha = 0.96f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
                 .align(Alignment.TopCenter)
-                .padding(top = statusPadding + 12.dp, start = 16.dp, end = 16.dp)
+                .padding(top = statusPadding + 10.dp, start = 16.dp, end = 16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onCloseDrawer != null) {
+                    IconButton(onClick = onCloseDrawer, modifier = Modifier.testTag("drawer_close_button")) {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Close drawer", tint = mood.onSurface)
+                    }
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text("App Drawer", style = MaterialTheme.typography.headlineMedium, color = mood.onSurface)
                     Text(
-                        "${drawerConfig.columns} columns · ${drawerConfig.iconShape.displayName} · ${drawerConfig.iconPackStyle.displayName}",
+                        "${drawerConfig.scrollOrientation.displayName} · ${drawerConfig.columns} cols · ${drawerConfig.iconShape.displayName}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = mood.onSurfaceMuted
                     )
@@ -138,14 +154,14 @@ fun AppDrawerScreen(
                     IconButton(onClick = { showGridControls = !showGridControls }) {
                         Icon(
                             Icons.Default.Tune,
-                            contentDescription = "Customize grid",
+                            contentDescription = "Customize drawer",
                             tint = if (showGridControls) mood.background else mood.onSurface
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             OutlinedTextField(
                 value = query,
@@ -166,12 +182,21 @@ fun AppDrawerScreen(
 
             Spacer(Modifier.height(10.dp))
 
+            // Quick filters + Horizontal / Vertical switcher right up front!
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(DrawerFilter.entries) { filter ->
                     GlassChip(
                         label = filter.label,
                         selected = activeFilter == filter,
                         onClick = { activeFilter = filter }
+                    )
+                }
+                items(DrawerScrollOrientation.entries) { orient ->
+                    GlassChip(
+                        label = orient.displayName,
+                        selected = drawerConfig.scrollOrientation == orient,
+                        onClick = { viewModel.updateDrawerConfig { it.copy(scrollOrientation = orient) } },
+                        modifier = Modifier.testTag("drawer_orient_${orient.name.lowercase()}")
                     )
                 }
             }
@@ -183,13 +208,13 @@ fun AppDrawerScreen(
                         .padding(top = 12.dp),
                     shape = RoundedCornerShape(22.dp),
                     color = mood.surface,
-                    border = BorderStroke(1.dp, mood.outlineColor())
+                    border = BorderStroke(1.dp, mood.onSurface.copy(alpha = 0.12f))
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Good Lock Grid Studio", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
+                        Text("Drawer Layout Studio", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -202,6 +227,22 @@ fun AppDrawerScreen(
                                     selected = drawerConfig.columns == cols,
                                     onClick = { viewModel.updateDrawerConfig { it.copy(columns = cols) } }
                                 )
+                            }
+                        }
+
+                        if (drawerConfig.scrollOrientation == DrawerScrollOrientation.HORIZONTAL) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Rows", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted, modifier = Modifier.width(68.dp))
+                                listOf(4, 5, 6, 7).forEach { r ->
+                                    GlassChip(
+                                        label = "$r",
+                                        selected = drawerConfig.rows == r,
+                                        onClick = { viewModel.updateDrawerConfig { it.copy(rows = r) } }
+                                    )
+                                }
                             }
                         }
 
@@ -277,52 +318,80 @@ fun AppDrawerScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Long-press any app icon to customize its AI icon, hide it, or launch in split view.",
+                            text = "Long-press any app to place it on Home, Dock, split view, or craft an AI icon.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = mood.onSurfaceMuted,
                             textAlign = TextAlign.Center
                         )
                     }
                 }
+            } else if (drawerConfig.scrollOrientation == DrawerScrollOrientation.HORIZONTAL) {
+                val perPage = (drawerConfig.columns * drawerConfig.rows).coerceAtLeast(12)
+                val pageCount = ceil(filteredApps.size.toDouble() / perPage).toInt().coerceAtLeast(1)
+                val pagerState = rememberPagerState(pageCount = { pageCount })
+
+                Column(modifier = Modifier.fillMaxSize()) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.weight(1f).fillMaxWidth().testTag("drawer_horizontal_pager")
+                    ) { page ->
+                        val start = page * perPage
+                        val pageApps = filteredApps.subList(start, minOf(start + perPage, filteredApps.size))
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(drawerConfig.columns),
+                            contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(drawerConfig.density.verticalSpacingDp.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(pageApps, key = { it.packageName }) { app ->
+                                DrawerAppCell(
+                                    app = app,
+                                    drawerConfig = drawerConfig,
+                                    viewModel = viewModel,
+                                    onClick = { viewModel.launchApp(app) },
+                                    onLongClick = { selectedAppForSheet = app }
+                                )
+                            }
+                        }
+                    }
+
+                    // Page indicator dots
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = if (onCloseDrawer != null) 28.dp else 108.dp, top = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(pageCount) { idx ->
+                            val active = pagerState.currentPage == idx
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .size(width = if (active) 20.dp else 7.dp, height = 7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (active) mood.primary else mood.onSurfaceMuted.copy(alpha = 0.35f))
+                            )
+                        }
+                    }
+                }
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(drawerConfig.columns),
-                    contentPadding = PaddingValues(top = 6.dp, bottom = 120.dp),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = if (onCloseDrawer != null) 42.dp else 120.dp),
                     verticalArrangement = Arrangement.spacedBy(drawerConfig.density.verticalSpacingDp.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize().testTag("drawer_apps_grid")
                 ) {
                     items(filteredApps, key = { it.packageName }) { app ->
-                        Column(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .combinedClickable(
-                                    onClick = { viewModel.launchApp(app) },
-                                    onLongClick = { selectedAppForSheet = app }
-                                )
-                                .padding(vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            AppIconTile(
-                                app = app,
-                                shapeType = drawerConfig.iconShape,
-                                packStyle = drawerConfig.iconPackStyle,
-                                size = drawerConfig.iconSizeDp.dp,
-                                loadSystemIcon = { viewModel.loadAppIcon(it) },
-                                loadCustomFile = { viewModel.loadCustomIconFile(it) }
-                            )
-                            if (drawerConfig.showLabels) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = app.label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = mood.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
+                        DrawerAppCell(
+                            app = app,
+                            drawerConfig = drawerConfig,
+                            viewModel = viewModel,
+                            onClick = { viewModel.launchApp(app) },
+                            onLongClick = { selectedAppForSheet = app }
+                        )
                     }
                 }
             }
@@ -357,6 +426,18 @@ fun AppDrawerScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                if (onPlaceOnHome != null) {
+                    SheetActionRow(Icons.Default.AddToHomeScreen, "Add to Home 6×4 Page") {
+                        onPlaceOnHome(app)
+                        selectedAppForSheet = null
+                    }
+                }
+                if (onPlaceOnDock != null) {
+                    SheetActionRow(Icons.Default.Dock, "Pin to Bottom Dock") {
+                        onPlaceOnDock(app)
+                        selectedAppForSheet = null
+                    }
+                }
                 SheetActionRow(Icons.Default.Splitscreen, "Launch in Split-Screen (Honor)") {
                     viewModel.launchAppAdjacent(app)
                     selectedAppForSheet = null
@@ -381,6 +462,45 @@ fun AppDrawerScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DrawerAppCell(
+    app: InstalledApp,
+    drawerConfig: com.example.models.DrawerConfig,
+    viewModel: PrismLockViewModel,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val mood = LocalMoodTheme.current
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        AppIconTile(
+            app = app,
+            shapeType = drawerConfig.iconShape,
+            packStyle = drawerConfig.iconPackStyle,
+            size = drawerConfig.iconSizeDp.dp,
+            loadSystemIcon = { viewModel.loadAppIcon(it) },
+            loadCustomFile = { viewModel.loadCustomIconFile(it) }
+        )
+        if (drawerConfig.showLabels) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.bodySmall,
+                color = mood.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
 @Composable
 private fun SheetActionRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -401,5 +521,3 @@ private fun SheetActionRow(
         Text(label, style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
     }
 }
-
-private fun com.example.models.MoodTheme.outlineColor() = onSurface.copy(alpha = 0.12f)

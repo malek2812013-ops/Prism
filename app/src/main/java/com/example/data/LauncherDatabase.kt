@@ -63,6 +63,31 @@ data class SavedClockEntity(
     val showDate: Boolean,
 )
 
+@Entity(tableName = "folders")
+data class FolderEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val openLayout: String,
+    val pageStyle: String,
+    val iconShape: String,
+    val tintHex: Long,
+    val tintAlpha: Float,
+    val showLabel: Boolean,
+    val appPackagesCsv: String,
+)
+
+@Entity(tableName = "home_items")
+data class HomeItemEntity(
+    @PrimaryKey val id: String,
+    val row: Int,
+    val col: Int,
+    val isDock: Boolean,
+    val spanCols: Int,
+    val itemType: String,
+    val packageName: String?,
+    val folderId: String?,
+)
+
 @Dao
 interface AppUsageDao {
     @Query("SELECT * FROM app_usage")
@@ -135,6 +160,39 @@ interface SavedClockDao {
     suspend fun deleteById(id: Long)
 }
 
+@Dao
+interface FolderDao {
+    @Query("SELECT * FROM folders")
+    fun observeAll(): Flow<List<FolderEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: FolderEntity)
+
+    @Query("DELETE FROM folders WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface HomeItemDao {
+    @Query("SELECT * FROM home_items")
+    fun observeAll(): Flow<List<HomeItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: HomeItemEntity)
+
+    @Query("DELETE FROM home_items WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM home_items WHERE isDock = :isDock AND row = :row AND col = :col")
+    suspend fun deleteAt(isDock: Boolean, row: Int, col: Int)
+
+    @Query("DELETE FROM home_items WHERE folderId = :folderId")
+    suspend fun deleteByFolderId(folderId: String)
+
+    @Query("DELETE FROM home_items")
+    suspend fun clearAll()
+}
+
 @Database(
     entities = [
         AppUsageEntity::class,
@@ -142,8 +200,10 @@ interface SavedClockDao {
         GlyphEntity::class,
         SplitPairEntity::class,
         SavedClockEntity::class,
+        FolderEntity::class,
+        HomeItemEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class LauncherDatabase : RoomDatabase() {
@@ -152,6 +212,8 @@ abstract class LauncherDatabase : RoomDatabase() {
     abstract fun glyphDao(): GlyphDao
     abstract fun splitPairDao(): SplitPairDao
     abstract fun savedClockDao(): SavedClockDao
+    abstract fun folderDao(): FolderDao
+    abstract fun homeItemDao(): HomeItemDao
 
     companion object {
         @Volatile
@@ -163,7 +225,9 @@ abstract class LauncherDatabase : RoomDatabase() {
                     context.applicationContext,
                     LauncherDatabase::class.java,
                     "prismlock.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build().also { INSTANCE = it }
             }
     }
 }

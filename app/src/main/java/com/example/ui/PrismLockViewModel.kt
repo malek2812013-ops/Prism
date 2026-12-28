@@ -27,8 +27,14 @@ import com.example.models.ClockFontChoice
 import com.example.models.ClockStylePreset
 import com.example.models.CompanionConfig
 import com.example.models.DrawerConfig
+import com.example.models.FolderOpenLayout
+import com.example.models.FolderPageStyle
 import com.example.models.GlyphStroke
+import com.example.models.HomeItemType
+import com.example.models.HomeSlotItem
+import com.example.models.IconShapeType
 import com.example.models.InstalledApp
+import com.example.models.LauncherFolder
 import com.example.models.LockScreenConfig
 import com.example.models.MoodTheme
 import com.example.models.SplitAppPair
@@ -104,6 +110,12 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val savedClocks: StateFlow<List<SavedClockEntity>> = repo.savedClocksFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val folders: StateFlow<List<LauncherFolder>> = repo.foldersFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val homeItems: StateFlow<List<HomeSlotItem>> = repo.homeItemsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val tiltState: StateFlow<TiltState> = tiltManager.observeTilt()
@@ -433,5 +445,148 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
             val file = File(path)
             if (file.exists()) BitmapFactory.decodeFile(path) else null
         }.getOrNull()
+    }
+
+    fun placeAppAt(row: Int, col: Int, isDock: Boolean, packageName: String) {
+        viewModelScope.launch {
+            val id = java.util.UUID.randomUUID().toString()
+            repo.upsertHomeItem(
+                HomeSlotItem(
+                    id = id,
+                    row = row,
+                    col = col,
+                    isDock = isDock,
+                    spanCols = 1,
+                    itemType = HomeItemType.APP,
+                    packageName = packageName,
+                )
+            )
+        }
+    }
+
+    fun placeWidgetAt(row: Int, col: Int, type: HomeItemType, spanCols: Int = 4) {
+        viewModelScope.launch {
+            val id = java.util.UUID.randomUUID().toString()
+            val safeCol = if (spanCols >= 4) 0 else col.coerceIn(0, 4 - spanCols)
+            repo.upsertHomeItem(
+                HomeSlotItem(
+                    id = id,
+                    row = row,
+                    col = safeCol,
+                    isDock = false,
+                    spanCols = spanCols,
+                    itemType = type,
+                )
+            )
+            postToast("Added to Home")
+        }
+    }
+
+    fun createAndPlaceFolder(
+        row: Int,
+        col: Int,
+        isDock: Boolean,
+        name: String,
+        openLayout: FolderOpenLayout = FolderOpenLayout.RING,
+        pageStyle: FolderPageStyle = FolderPageStyle.MINI_GRID,
+        iconShape: IconShapeType = drawerConfig.value.iconShape,
+        tintHex: Long = moodTheme.value.primaryHex,
+        appPackages: List<String> = emptyList(),
+    ) {
+        viewModelScope.launch {
+            val folderId = java.util.UUID.randomUUID().toString()
+            val folder = LauncherFolder(
+                id = folderId,
+                name = name.ifBlank { "Folder" },
+                openLayout = openLayout,
+                pageStyle = pageStyle,
+                iconShape = iconShape,
+                tintHex = tintHex,
+                tintAlpha = 0.28f,
+                showLabel = true,
+                appPackages = appPackages,
+            )
+            repo.upsertFolder(folder)
+            repo.upsertHomeItem(
+                HomeSlotItem(
+                    id = java.util.UUID.randomUUID().toString(),
+                    row = row,
+                    col = col,
+                    isDock = isDock,
+                    spanCols = 1,
+                    itemType = HomeItemType.FOLDER,
+                    folderId = folderId,
+                )
+            )
+            postToast("Created folder \"${folder.name}\"")
+        }
+    }
+
+    fun updateFolder(folder: LauncherFolder) {
+        viewModelScope.launch {
+            repo.upsertFolder(folder)
+        }
+    }
+
+    fun deleteFolder(folderId: String) {
+        viewModelScope.launch {
+            repo.deleteFolder(folderId)
+            postToast("Folder removed")
+        }
+    }
+
+    fun removeHomeItem(id: String) {
+        viewModelScope.launch {
+            repo.removeHomeItem(id)
+        }
+    }
+
+    fun clearHomeLayout() {
+        viewModelScope.launch {
+            repo.clearHomeLayout()
+            postToast("Home page & Dock cleared")
+        }
+    }
+
+    fun moveHomeItemTo(item: HomeSlotItem, targetRow: Int, targetCol: Int, targetDock: Boolean) {
+        viewModelScope.launch {
+            repo.removeHomeItem(item.id)
+            val safeCol = if (item.spanCols >= 4) 0 else targetCol.coerceIn(0, (if (targetDock) drawerConfig.value.dockColumns else 4) - item.spanCols)
+            repo.upsertHomeItem(item.copy(row = targetRow, col = safeCol, isDock = targetDock))
+        }
+    }
+
+    fun placeAppInFirstFreeHomeSlot(app: InstalledApp) {
+        val current = homeItems.value.filter { !it.isDock }
+        val occupied = buildSet {
+            current.forEach { item ->
+                for (c in item.col until (item.col + item.spanCols).coerceAtMost(4)) {
+                    add(item.row to c)
+                }
+            }
+        }
+        for (r in 0 until 6) {
+            for (c in 0 until 4) {
+                if ((r to c) !in occupied) {
+                    placeAppAt(r, c, isDock = false, packageName = app.packageName)
+                    postToast("Added ${app.label} to Home")
+                    return
+                }
+            }
+        }
+        postToast("Home 6×4 page is full")
+    }
+
+    fun placeAppInFirstFreeDockSlot(app: InstalledApp) {
+        val dockCols = drawerConfig.value.dockColumns
+        val occupiedCols = homeItems.value.filter { it.isDock }.map { it.col }.toSet()
+        for (c in 0 until dockCols) {
+            if (c !in occupiedCols) {
+                placeAppAt(0, c, isDock = true, packageName = app.packageName)
+                postToast("Pinned ${app.label} to Dock")
+                return
+            }
+        }
+        postToast("Dock is full")
     }
 }

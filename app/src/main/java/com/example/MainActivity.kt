@@ -5,43 +5,26 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,10 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -74,16 +53,11 @@ import com.example.ui.screens.WidgetCustomizerScreen
 import com.example.ui.theme.LocalMoodTheme
 import com.example.ui.theme.PrismLockTheme
 
-private enum class MainTab(
-    val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val tag: String,
-) {
-    HOME("Home", Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
-    DRAWER("Drawer", Icons.Filled.GridView, Icons.Outlined.GridView, "nav_drawer"),
-    LOCK("Lock", Icons.Filled.Lock, Icons.Outlined.Lock, "nav_lock"),
-    STUDIO("Studio", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_studio")
+private enum class OverlayRoute {
+    HOME,
+    DRAWER,
+    LOCK_STUDIO,
+    STUDIO_HUB,
 }
 
 class MainActivity : ComponentActivity() {
@@ -108,7 +82,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun PrismLockRoot(viewModel: PrismLockViewModel) {
     val mood = LocalMoodTheme.current
-    var activeTab by remember { mutableStateOf(MainTab.HOME) }
+    var drawerOpen by remember { mutableStateOf(false) }
+    var route by remember { mutableStateOf(OverlayRoute.HOME) }
     var activeSubScreen by remember { mutableStateOf<StudioDestination?>(null) }
     var aiIconTargetApp by remember { mutableStateOf<InstalledApp?>(null) }
 
@@ -123,13 +98,15 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
         }
     }
 
-    // Back handling returns cleanly from any Studio sub-screen before exiting
     BackHandler(enabled = activeSubScreen != null) {
         activeSubScreen = null
         aiIconTargetApp = null
     }
-    BackHandler(enabled = activeSubScreen == null && activeTab != MainTab.HOME) {
-        activeTab = MainTab.HOME
+    BackHandler(enabled = activeSubScreen == null && drawerOpen) {
+        drawerOpen = false
+    }
+    BackHandler(enabled = activeSubScreen == null && !drawerOpen && route != OverlayRoute.HOME) {
+        route = OverlayRoute.HOME
     }
 
     Scaffold(
@@ -140,131 +117,120 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(bottom = if (activeSubScreen == null) 88.dp else 16.dp)
+                    .padding(bottom = 96.dp)
             )
         }
     ) { _ ->
         Box(modifier = Modifier.fillMaxSize()) {
-            AnimatedContent(
-                targetState = activeSubScreen to activeTab,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "screenSwitch"
-            ) { (sub, tab) ->
-                if (sub != null) {
-                    when (sub) {
-                        StudioDestination.AI_ICONS -> AiIconGeneratorScreen(
-                            viewModel = viewModel,
-                            initialTargetApp = aiIconTargetApp,
-                            onBack = { activeSubScreen = null; aiIconTargetApp = null }
-                        )
-                        StudioDestination.MOOD_THEMES -> MoodThemeScreen(
-                            viewModel = viewModel,
-                            onBack = { activeSubScreen = null }
-                        )
-                        StudioDestination.HANDWRITING_FONT -> HandwritingFontScreen(
-                            viewModel = viewModel,
-                            onBack = { activeSubScreen = null }
-                        )
-                        StudioDestination.CLOCK_CREATOR -> ClockCreatorScreen(
-                            viewModel = viewModel,
-                            onBack = { activeSubScreen = null }
-                        )
-                        StudioDestination.WIDGET_CUSTOMIZER -> WidgetCustomizerScreen(
-                            viewModel = viewModel,
-                            onBack = { activeSubScreen = null }
-                        )
-                        StudioDestination.COMPANION_STUDIO -> CompanionStudioScreen(
-                            viewModel = viewModel,
-                            onBack = { activeSubScreen = null }
-                        )
+            // Base empty-first 6x4 Home Launcher with empty Dock & swipe-up gesture
+            HomeLauncherScreen(
+                viewModel = viewModel,
+                onSwipeUpOpenDrawer = { drawerOpen = true },
+                onOpenLockStudio = { route = OverlayRoute.LOCK_STUDIO },
+                onOpenStudioHub = { route = OverlayRoute.STUDIO_HUB },
+                onOpenClockCreator = { activeSubScreen = StudioDestination.CLOCK_CREATOR },
+                onOpenWidgetCustomizer = { activeSubScreen = StudioDestination.WIDGET_CUSTOMIZER },
+                onOpenCompanionStudio = { activeSubScreen = StudioDestination.COMPANION_STUDIO },
+            )
+
+            // Swipe-Up App Drawer Overlay (Horizontal paged OR Vertical scroll)
+            AnimatedVisibility(
+                visible = drawerOpen && activeSubScreen == null && route == OverlayRoute.HOME,
+                enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
+            ) {
+                AppDrawerScreen(
+                    viewModel = viewModel,
+                    onCreateAiIconForApp = { app ->
+                        drawerOpen = false
+                        aiIconTargetApp = app
+                        activeSubScreen = StudioDestination.AI_ICONS
+                    },
+                    onCloseDrawer = { drawerOpen = false },
+                    onPlaceOnHome = { app ->
+                        viewModel.placeAppInFirstFreeHomeSlot(app)
+                        drawerOpen = false
+                    },
+                    onPlaceOnDock = { app ->
+                        viewModel.placeAppInFirstFreeDockSlot(app)
+                        drawerOpen = false
                     }
-                } else {
-                    when (tab) {
-                        MainTab.HOME -> HomeLauncherScreen(
-                            viewModel = viewModel,
-                            onOpenDrawer = { activeTab = MainTab.DRAWER },
-                            onOpenClockCreator = { activeSubScreen = StudioDestination.CLOCK_CREATOR },
-                            onOpenWidgetCustomizer = { activeSubScreen = StudioDestination.WIDGET_CUSTOMIZER },
-                            onOpenCompanionStudio = { activeSubScreen = StudioDestination.COMPANION_STUDIO },
-                            onOpenMoodThemes = { activeSubScreen = StudioDestination.MOOD_THEMES },
-                            onOpenAiIcons = {
-                                aiIconTargetApp = null
-                                activeSubScreen = StudioDestination.AI_ICONS
-                            }
-                        )
-                        MainTab.DRAWER -> AppDrawerScreen(
-                            viewModel = viewModel,
-                            onCreateAiIconForApp = { app ->
-                                aiIconTargetApp = app
-                                activeSubScreen = StudioDestination.AI_ICONS
-                            }
-                        )
-                        MainTab.LOCK -> LockScreenStudioScreen(viewModel = viewModel)
-                        MainTab.STUDIO -> StudioHubScreen(
-                            viewModel = viewModel,
-                            onOpenDestination = { dest ->
-                                aiIconTargetApp = null
-                                activeSubScreen = dest
-                            }
-                        )
+                )
+            }
+
+            // Lock Screen 3D Depth Studio Overlay
+            AnimatedVisibility(
+                visible = route == OverlayRoute.LOCK_STUDIO && activeSubScreen == null,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                LockScreenStudioScreen(
+                    viewModel = viewModel,
+                    onBack = { route = OverlayRoute.HOME }
+                )
+            }
+
+            // Prism Studio Hub Overlay (AI Icons, Handwriting Font, Clock Creator, Moods, Widgets, Companion)
+            AnimatedVisibility(
+                visible = route == OverlayRoute.STUDIO_HUB && activeSubScreen == null,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    StudioHubScreen(
+                        viewModel = viewModel,
+                        onOpenDestination = { dest ->
+                            aiIconTargetApp = null
+                            activeSubScreen = dest
+                        }
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = mood.surfaceElevated.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 42.dp, end = 16.dp)
+                    ) {
+                        IconButton(onClick = { route = OverlayRoute.HOME }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Home", tint = mood.onSurface)
+                        }
                     }
                 }
             }
 
-            // Floating frosted glass navigation bar respecting bottom system insets
-            if (activeSubScreen == null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(horizontal = 18.dp, vertical = 12.dp)
-                        .widthIn(max = 460.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(30.dp),
-                        color = mood.surface.copy(alpha = 0.92f),
-                        border = BorderStroke(1.dp, mood.onSurface.copy(alpha = 0.14f)),
-                        tonalElevation = 8.dp,
-                        shadowElevation = 12.dp
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            MainTab.entries.forEach { tab ->
-                                val selected = activeTab == tab
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(22.dp))
-                                        .background(
-                                            if (selected) mood.primary.copy(alpha = 0.16f) else Color.Transparent
-                                        )
-                                        .clickable { activeTab = tab }
-                                        .padding(vertical = 8.dp)
-                                        .testTag(tab.tag),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label,
-                                        tint = if (selected) mood.primary else mood.onSurfaceMuted,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) mood.primary else mood.onSurfaceMuted
-                                    )
-                                }
-                            }
-                        }
-                    }
+            // Deep Studio Creator Screens
+            AnimatedVisibility(
+                visible = activeSubScreen != null,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                when (activeSubScreen) {
+                    StudioDestination.AI_ICONS -> AiIconGeneratorScreen(
+                        viewModel = viewModel,
+                        initialTargetApp = aiIconTargetApp,
+                        onBack = { activeSubScreen = null; aiIconTargetApp = null }
+                    )
+                    StudioDestination.MOOD_THEMES -> MoodThemeScreen(
+                        viewModel = viewModel,
+                        onBack = { activeSubScreen = null }
+                    )
+                    StudioDestination.HANDWRITING_FONT -> HandwritingFontScreen(
+                        viewModel = viewModel,
+                        onBack = { activeSubScreen = null }
+                    )
+                    StudioDestination.CLOCK_CREATOR -> ClockCreatorScreen(
+                        viewModel = viewModel,
+                        onBack = { activeSubScreen = null }
+                    )
+                    StudioDestination.WIDGET_CUSTOMIZER -> WidgetCustomizerScreen(
+                        viewModel = viewModel,
+                        onBack = { activeSubScreen = null }
+                    )
+                    StudioDestination.COMPANION_STUDIO -> CompanionStudioScreen(
+                        viewModel = viewModel,
+                        onBack = { activeSubScreen = null }
+                    )
+                    null -> Unit
                 }
             }
         }

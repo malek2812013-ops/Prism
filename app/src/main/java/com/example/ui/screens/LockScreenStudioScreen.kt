@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Layers
@@ -107,6 +108,7 @@ private val LockClockSwatches = listOf(0xFFFFFFFF, 0xFF38BDF8, 0xFFFDE68A, 0xFFE
 @Composable
 fun LockScreenStudioScreen(
     viewModel: PrismLockViewModel,
+    onBack: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val mood = LocalMoodTheme.current
@@ -212,6 +214,11 @@ fun LockScreenStudioScreen(
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (onBack != null) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("lock_back_button")) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = mood.onSurface)
+                }
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text("Lock Studio", style = MaterialTheme.typography.headlineMedium, color = mood.onSurface)
                 Text(

@@ -18,6 +18,7 @@ import com.example.models.CompanionConfig
 import com.example.models.CompanionStyle
 import com.example.models.DrawerConfig
 import com.example.models.DrawerDensity
+import com.example.models.DrawerScrollOrientation
 import com.example.models.IconPackStyle
 import com.example.models.IconShapeType
 import com.example.models.LiveEffectType
@@ -38,7 +39,10 @@ class LauncherPreferences(private val context: Context) {
 
         // Drawer
         val DRAWER_COLS = intPreferencesKey("drawer_cols")
+        val DRAWER_ROWS = intPreferencesKey("drawer_rows")
         val DRAWER_DENSITY = stringPreferencesKey("drawer_density")
+        val DRAWER_ORIENTATION = stringPreferencesKey("drawer_orientation")
+        val DOCK_COLS = intPreferencesKey("dock_cols")
         val DRAWER_ICON_SIZE = floatPreferencesKey("drawer_icon_size")
         val DRAWER_SHOW_LABELS = booleanPreferencesKey("drawer_show_labels")
         val ICON_SHAPE = stringPreferencesKey("icon_shape")
@@ -94,7 +98,10 @@ class LauncherPreferences(private val context: Context) {
     val drawerConfig: Flow<DrawerConfig> = context.prismDataStore.data.map { prefs ->
         DrawerConfig(
             columns = (prefs[Keys.DRAWER_COLS] ?: 4).coerceIn(3, 6),
+            rows = (prefs[Keys.DRAWER_ROWS] ?: 6).coerceIn(4, 8),
             density = enumOrDefault(prefs[Keys.DRAWER_DENSITY], DrawerDensity.BALANCED),
+            scrollOrientation = enumOrDefault(prefs[Keys.DRAWER_ORIENTATION], DrawerScrollOrientation.VERTICAL),
+            dockColumns = (prefs[Keys.DOCK_COLS] ?: 4).coerceIn(3, 5),
             iconSizeDp = prefs[Keys.DRAWER_ICON_SIZE] ?: 52f,
             showLabels = prefs[Keys.DRAWER_SHOW_LABELS] ?: true,
             iconShape = enumOrDefault(prefs[Keys.ICON_SHAPE], IconShapeType.SQUIRCLE),
@@ -163,7 +170,10 @@ class LauncherPreferences(private val context: Context) {
     suspend fun setDrawerConfig(config: DrawerConfig) {
         context.prismDataStore.edit {
             it[Keys.DRAWER_COLS] = config.columns
+            it[Keys.DRAWER_ROWS] = config.rows
             it[Keys.DRAWER_DENSITY] = config.density.name
+            it[Keys.DRAWER_ORIENTATION] = config.scrollOrientation.name
+            it[Keys.DOCK_COLS] = config.dockColumns
             it[Keys.DRAWER_ICON_SIZE] = config.iconSizeDp
             it[Keys.DRAWER_SHOW_LABELS] = config.showLabels
             it[Keys.ICON_SHAPE] = config.iconShape.name

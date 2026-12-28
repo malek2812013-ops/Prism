@@ -115,6 +115,58 @@ enum class DrawerDensity(val displayName: String, val verticalSpacingDp: Int) {
     AIRY("Airy", 24)
 }
 
+enum class DrawerScrollOrientation(val displayName: String) {
+    VERTICAL("Vertical"),
+    HORIZONTAL("Horizontal")
+}
+
+enum class FolderOpenLayout(val displayName: String) {
+    NORMAL("Grid"),
+    RING("Ring"),
+    SEMI_RING("Half Ring")
+}
+
+enum class FolderPageStyle(val displayName: String) {
+    MINI_GRID("Mini Grid"),
+    STACKED("Stacked"),
+    RING_PREVIEW("Orbit"),
+    MONO_BADGE("Badge")
+}
+
+enum class HomeItemType {
+    APP,
+    FOLDER,
+    WIDGET_CLOCK,
+    WIDGET_COMPANION,
+    WIDGET_SUGGESTED,
+    WIDGET_SPLIT_PAIRS,
+    SHORTCUT_LOCK,
+    SHORTCUT_STUDIO
+}
+
+data class LauncherFolder(
+    val id: String,
+    val name: String,
+    val openLayout: FolderOpenLayout = FolderOpenLayout.RING,
+    val pageStyle: FolderPageStyle = FolderPageStyle.MINI_GRID,
+    val iconShape: IconShapeType = IconShapeType.SQUIRCLE,
+    val tintHex: Long = 0xFF38BDF8,
+    val tintAlpha: Float = 0.22f,
+    val showLabel: Boolean = true,
+    val appPackages: List<String> = emptyList(),
+)
+
+data class HomeSlotItem(
+    val id: String,
+    val row: Int,
+    val col: Int,
+    val isDock: Boolean = false,
+    val spanCols: Int = 1,
+    val itemType: HomeItemType,
+    val packageName: String? = null,
+    val folderId: String? = null,
+)
+
 enum class WidgetBgStyle(val displayName: String) {
     FROSTED("Frosted"),
     AURORA("Aurora"),
@@ -197,7 +249,10 @@ enum class TimeMood(
 
 data class DrawerConfig(
     val columns: Int = 4,
+    val rows: Int = 6,
     val density: DrawerDensity = DrawerDensity.BALANCED,
+    val scrollOrientation: DrawerScrollOrientation = DrawerScrollOrientation.VERTICAL,
+    val dockColumns: Int = 4,
     val iconSizeDp: Float = 52f,
     val showLabels: Boolean = true,
     val iconShape: IconShapeType = IconShapeType.SQUIRCLE,
