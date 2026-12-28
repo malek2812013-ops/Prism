@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.models.ClockAnimation
+import com.example.models.ClockEffectType
 import com.example.models.ClockFontChoice
 import com.example.models.ClockStylePreset
 import com.example.ui.PrismLockViewModel
@@ -139,6 +140,17 @@ fun ClockCreatorScreen(
                         label = anim.displayName,
                         selected = clockConfig.animation == anim,
                         onClick = { viewModel.updateClockConfig { it.copy(animation = anim) } }
+                    )
+                }
+            }
+
+            Text("Visual Effect", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(ClockEffectType.entries) { fx ->
+                    GlassChip(
+                        label = fx.displayName,
+                        selected = clockConfig.clockEffect == fx,
+                        onClick = { viewModel.updateClockConfig { it.copy(clockEffect = fx) } }
                     )
                 }
             }

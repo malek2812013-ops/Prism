@@ -56,6 +56,7 @@ import com.example.ui.screens.MoodThemeScreen
 import com.example.ui.screens.MultiStarScreen
 import com.example.ui.screens.StudioDestination
 import com.example.ui.screens.StudioHubScreen
+import com.example.ui.screens.ThemeParkBackupScreen
 import com.example.ui.screens.WidgetCustomizerScreen
 import com.example.ui.theme.LocalMoodTheme
 import com.example.ui.theme.PrismLockTheme
@@ -78,11 +79,22 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: PrismLockViewModel = viewModel()
             val moodTheme by viewModel.moodTheme.collectAsStateWithLifecycle()
+            val monetPalette by viewModel.monetPalette.collectAsStateWithLifecycle()
 
-            PrismLockTheme(moodTheme = moodTheme) {
+            PrismLockTheme(moodTheme = moodTheme, monetPalette = monetPalette) {
                 PrismLockRoot(viewModel = viewModel)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        com.example.data.HomeAppWidgetManager.startListening(this)
+    }
+
+    override fun onStop() {
+        com.example.data.HomeAppWidgetManager.stopListening(this)
+        super.onStop()
     }
 }
 
@@ -150,6 +162,7 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
                 onOpenHomeUp = { activeSubScreen = StudioDestination.HOME_UP },
                 onOpenMultiStar = { activeSubScreen = StudioDestination.MULTISTAR },
                 onOpenHonorGuard = { activeSubScreen = StudioDestination.HONOR_GUARD },
+                onOpenThemePark = { activeSubScreen = StudioDestination.THEME_PARK },
             )
 
             // Swipe-Up App Drawer Overlay (Horizontal paged OR Vertical scroll)
@@ -263,6 +276,10 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
                         onBack = { activeSubScreen = null }
                     )
                     StudioDestination.HONOR_GUARD -> HonorGuardScreen(
+                        viewModel = viewModel,
+                        onBack = { activeSubScreen = null }
+                    )
+                    StudioDestination.THEME_PARK -> ThemeParkBackupScreen(
                         viewModel = viewModel,
                         onBack = { activeSubScreen = null }
                     )

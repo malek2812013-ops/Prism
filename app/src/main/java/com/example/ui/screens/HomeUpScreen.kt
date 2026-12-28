@@ -42,6 +42,9 @@ import com.example.models.DrawerScrollOrientation
 import com.example.models.EdgeHandleSide
 import com.example.models.FolderOpenLayout
 import com.example.models.HomeGestureAction
+import com.example.models.HomeParticleEffect
+import com.example.models.SearchBarPosition
+import com.example.models.SearchEngine
 import com.example.ui.PrismLockViewModel
 import com.example.ui.components.GlassChip
 import com.example.ui.theme.LocalMoodTheme
@@ -108,6 +111,93 @@ fun HomeUpScreen(
                         GlassChip(st.displayName, selected = homeUp.dockStyle == st, onClick = { viewModel.updateHomeUpConfig { it.copy(dockStyle = st) } })
                     }
                 }
+                Text("Home Pages (${homeUp.homePageCount})", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1, 2, 3, 4, 5, 6).forEach { p ->
+                        GlassChip("$p", selected = homeUp.homePageCount == p, onClick = { viewModel.updateHomeUpConfig { it.copy(homePageCount = p) } })
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Loop Pages (Infinite Scroll)", style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
+                        Text("Wrap smoothly from last page back to page 1", style = MaterialTheme.typography.bodySmall, color = mood.onSurfaceMuted)
+                    }
+                    Switch(
+                        checked = homeUp.loopPagesEnabled,
+                        onCheckedChange = { on -> viewModel.updateHomeUpConfig { it.copy(loopPagesEnabled = on) } }
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Sub-Grid Positioning", style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
+                        Text("Nudge icons & widgets between grid cells in Edit Mode", style = MaterialTheme.typography.bodySmall, color = mood.onSurfaceMuted)
+                    }
+                    Switch(
+                        checked = homeUp.subGridEnabled,
+                        onCheckedChange = { on -> viewModel.updateHomeUpConfig { it.copy(subGridEnabled = on) } }
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Home Icon Size", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                    Text("${homeUp.homeIconSizeDp.roundToInt()}dp", style = MaterialTheme.typography.labelSmall, color = mood.primary)
+                }
+                Slider(
+                    value = homeUp.homeIconSizeDp,
+                    onValueChange = { v -> viewModel.updateHomeUpConfig { it.copy(homeIconSizeDp = v) } },
+                    valueRange = 36f..68f
+                )
+            }
+
+            // Parallax, Particles & Search Bar
+            HomeUpSection("Depth, Particles & Search Bar") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("3D Parallax Depth", style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
+                    Switch(
+                        checked = homeUp.homeParallaxEnabled,
+                        onCheckedChange = { on -> viewModel.updateHomeUpConfig { it.copy(homeParallaxEnabled = on) } }
+                    )
+                }
+                if (homeUp.homeParallaxEnabled) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Parallax Strength", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                        Text("${(homeUp.homeParallaxStrength * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = mood.primary)
+                    }
+                    Slider(
+                        value = homeUp.homeParallaxStrength,
+                        onValueChange = { v -> viewModel.updateHomeUpConfig { it.copy(homeParallaxStrength = v) } },
+                        valueRange = 0.2f..1.8f
+                    )
+                }
+                Text("Touch & Swipe Particles", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(HomeParticleEffect.entries) { fx ->
+                        GlassChip(fx.displayName, selected = homeUp.homeParticleEffect == fx, onClick = { viewModel.updateHomeUpConfig { it.copy(homeParticleEffect = fx) } })
+                    }
+                }
+                Text("Search Bar Position", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(SearchBarPosition.entries) { pos ->
+                        GlassChip(pos.displayName, selected = homeUp.searchBarPosition == pos, onClick = { viewModel.updateHomeUpConfig { it.copy(searchBarPosition = pos) } })
+                    }
+                }
+                Text("Default Search Engine", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(SearchEngine.entries) { eng ->
+                        GlassChip(eng.displayName, selected = homeUp.searchEngine == eng, onClick = { viewModel.updateHomeUpConfig { it.copy(searchEngine = eng) } })
+                    }
+                }
             }
 
             // Drawer & Folder defaults
@@ -141,6 +231,17 @@ fun HomeUpScreen(
                     Switch(
                         checked = drawer.showLabels,
                         onCheckedChange = { v -> viewModel.updateDrawerConfig { it.copy(showLabels = v) } }
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Show Favorites row in Drawer", style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
+                    Switch(
+                        checked = drawer.showFavoritesRow,
+                        onCheckedChange = { v -> viewModel.updateDrawerConfig { it.copy(showFavoritesRow = v) } }
                     )
                 }
             }

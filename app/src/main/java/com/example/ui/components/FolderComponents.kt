@@ -68,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -95,7 +96,7 @@ val FolderTintSwatches = listOf(
 )
 
 /**
- * Renders a customizable folder tile on the 6x4 Home page or Dock.
+ * Renders a customizable folder tile on the Home page or Dock.
  */
 @Composable
 fun FolderPageIcon(
@@ -105,6 +106,8 @@ fun FolderPageIcon(
     size: Dp,
     viewModel: PrismLockViewModel,
     modifier: Modifier = Modifier,
+    uniformBacking: Boolean = false,
+    uniformBgHex: Long = 0xFF18233B,
 ) {
     val mood = LocalMoodTheme.current
     val shape = iconShapeFor(folder.iconShape)
@@ -137,6 +140,8 @@ fun FolderPageIcon(
                                     shapeType = folder.iconShape,
                                     packStyle = packStyle,
                                     size = miniSize,
+                                    uniformBacking = uniformBacking,
+                                    uniformBgHex = uniformBgHex,
                                     loadSystemIcon = { viewModel.loadAppIcon(it) },
                                     loadCustomFile = { viewModel.loadCustomIconFile(it) }
                                 )
@@ -154,6 +159,8 @@ fun FolderPageIcon(
                                     shapeType = folder.iconShape,
                                     packStyle = packStyle,
                                     size = miniSize,
+                                    uniformBacking = uniformBacking,
+                                    uniformBgHex = uniformBgHex,
                                     loadSystemIcon = { viewModel.loadAppIcon(it) },
                                     loadCustomFile = { viewModel.loadCustomIconFile(it) }
                                 )
@@ -177,6 +184,8 @@ fun FolderPageIcon(
                             shapeType = folder.iconShape,
                             packStyle = packStyle,
                             size = size * 0.56f,
+                            uniformBacking = uniformBacking,
+                            uniformBgHex = uniformBgHex,
                             loadSystemIcon = { viewModel.loadAppIcon(it) },
                             loadCustomFile = { viewModel.loadCustomIconFile(it) },
                             modifier = Modifier.offset(x = offset, y = -offset * 0.5f)
@@ -198,6 +207,8 @@ fun FolderPageIcon(
                             shapeType = IconShapeType.CIRCLE,
                             packStyle = packStyle,
                             size = dotSize,
+                            uniformBacking = uniformBacking,
+                            uniformBgHex = uniformBgHex,
                             loadSystemIcon = { viewModel.loadAppIcon(it) },
                             loadCustomFile = { viewModel.loadCustomIconFile(it) },
                             modifier = Modifier.offset(
@@ -238,8 +249,11 @@ fun FolderOverlay(
     viewModel: PrismLockViewModel,
     onDismiss: () -> Unit,
     onCustomize: () -> Unit,
+    uniformBacking: Boolean = false,
+    uniformBgHex: Long = 0xFF18233B,
 ) {
     val mood = LocalMoodTheme.current
+    val context = LocalContext.current
     val density = LocalDensity.current
     val apps = remember(folder.appPackages, allApps) {
         val map = allApps.associateBy { it.packageName }
@@ -270,14 +284,17 @@ fun FolderOverlay(
     ) {
         when (folder.openLayout) {
             FolderOpenLayout.NORMAL -> {
+                val isPopup = folder.popupStyle
+                val safeCols = folder.folderCols.coerceIn(2, 5)
                 Surface(
-                    shape = RoundedCornerShape(30.dp),
-                    color = mood.surface.copy(alpha = 0.96f),
-                    border = BorderStroke(1.5.dp, tint.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(if (isPopup) 26.dp else 30.dp),
+                    color = if (isPopup) mood.surface.copy(alpha = 0.92f) else mood.surface.copy(alpha = 0.97f),
+                    border = BorderStroke(if (isPopup) 1.5.dp else 1.dp, tint.copy(alpha = if (isPopup) 0.58f else 0.38f)),
+                    shadowElevation = if (isPopup) 18.dp else 4.dp,
                     modifier = Modifier
-                        .padding(horizontal = 24.dp)
-                        .widthIn(max = 360.dp)
-                        .scale(0.85f + 0.15f * progress)
+                        .padding(horizontal = if (isPopup) 28.dp else 18.dp)
+                        .widthIn(max = if (isPopup) 310.dp else 420.dp)
+                        .scale((if (isPopup) 0.78f else 0.88f) + (if (isPopup) 0.22f else 0.12f) * progress)
                         .clickable(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
@@ -285,14 +302,14 @@ fun FolderOverlay(
                         )
                         .testTag("folder_overlay_grid")
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
+                    Column(modifier = Modifier.padding(if (isPopup) 16.dp else 20.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = folder.name,
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = if (isPopup) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                                 color = mood.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
@@ -303,7 +320,7 @@ fun FolderOverlay(
                                 Icon(Icons.Default.Close, contentDescription = "Close folder", tint = mood.onSurfaceMuted)
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(10.dp))
                         if (apps.isEmpty()) {
                             OutlinedButton(onClick = onCustomize, modifier = Modifier.fillMaxWidth()) {
                                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -312,11 +329,11 @@ fun FolderOverlay(
                             }
                         } else {
                             LazyVerticalGrid(
-                                columns = GridCells.Fixed(3),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                columns = GridCells.Fixed(safeCols),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
                                 contentPadding = PaddingValues(vertical = 4.dp),
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)
+                                modifier = Modifier.fillMaxWidth().heightIn(max = if (isPopup) 290.dp else 460.dp)
                             ) {
                                 items(apps, key = { it.packageName }) { app ->
                                     Column(
@@ -324,7 +341,7 @@ fun FolderOverlay(
                                             .clip(RoundedCornerShape(16.dp))
                                             .clickable {
                                                 onDismiss()
-                                                viewModel.launchApp(app)
+                                                viewModel.launchAppWithLockCheck(context, app)
                                             }
                                             .padding(vertical = 4.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
@@ -333,11 +350,13 @@ fun FolderOverlay(
                                             app = app,
                                             shapeType = folder.iconShape,
                                             packStyle = packStyle,
-                                            size = 56.dp,
+                                            size = if (safeCols >= 4) 46.dp else 54.dp,
+                                            uniformBacking = uniformBacking,
+                                            uniformBgHex = uniformBgHex,
                                             loadSystemIcon = { viewModel.loadAppIcon(it) },
                                             loadCustomFile = { viewModel.loadCustomIconFile(it) }
                                         )
-                                        Spacer(Modifier.height(6.dp))
+                                        Spacer(Modifier.height(5.dp))
                                         Text(
                                             text = app.label,
                                             style = MaterialTheme.typography.bodySmall,
@@ -444,7 +463,7 @@ fun FolderOverlay(
                                     .clip(RoundedCornerShape(16.dp))
                                     .clickable {
                                         onDismiss()
-                                        viewModel.launchApp(app)
+                                        viewModel.launchAppWithLockCheck(context, app)
                                     }
                                     .padding(4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -454,6 +473,8 @@ fun FolderOverlay(
                                     shapeType = folder.iconShape,
                                     packStyle = packStyle,
                                     size = 54.dp,
+                                    uniformBacking = uniformBacking,
+                                    uniformBgHex = uniformBgHex,
                                     loadSystemIcon = { viewModel.loadAppIcon(it) },
                                     loadCustomFile = { viewModel.loadCustomIconFile(it) }
                                 )
@@ -553,6 +574,8 @@ fun FolderCustomizerSheet(
     onDismiss: () -> Unit,
     onSave: (LauncherFolder) -> Unit,
     onDelete: () -> Unit,
+    uniformBacking: Boolean = false,
+    uniformBgHex: Long = 0xFF18233B,
 ) {
     val mood = LocalMoodTheme.current
     var draft by remember(folder) { mutableStateOf(folder) }
@@ -660,6 +683,51 @@ fun FolderCustomizerSheet(
                 )
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Floating Pop-up Window", style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
+                    Text("Compact card instead of large folder overlay", style = MaterialTheme.typography.bodySmall, color = mood.onSurfaceMuted)
+                }
+                Switch(
+                    checked = draft.popupStyle,
+                    onCheckedChange = { draft = draft.copy(popupStyle = it) }
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Grid Columns", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                listOf(2, 3, 4, 5).forEach { cols ->
+                    GlassChip(
+                        label = "$cols",
+                        selected = draft.folderCols == cols,
+                        onClick = { draft = draft.copy(folderCols = cols) }
+                    )
+                }
+            }
+
+            Text("Tap Opens App (Swipe Opens Folder)", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    GlassChip(
+                        label = "Disabled",
+                        selected = draft.tapAsAppPackage.isNullOrBlank(),
+                        onClick = { draft = draft.copy(tapAsAppPackage = null) }
+                    )
+                }
+                val tapCandidates = allApps.filter { it.packageName in draft.appPackages }.ifEmpty { allApps.take(12) }
+                items(tapCandidates, key = { "tap_${it.packageName}" }) { app ->
+                    GlassChip(
+                        label = app.label,
+                        selected = draft.tapAsAppPackage == app.packageName,
+                        onClick = { draft = draft.copy(tapAsAppPackage = app.packageName) }
+                    )
+                }
+            }
+
             Text("Apps Inside (${draft.appPackages.size})", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
             StableOutlinedTextField(
                 value = appQuery,
@@ -691,6 +759,8 @@ fun FolderCustomizerSheet(
                             shapeType = draft.iconShape,
                             packStyle = packStyle,
                             size = 38.dp,
+                            uniformBacking = uniformBacking,
+                            uniformBgHex = uniformBgHex,
                             loadSystemIcon = { viewModel.loadAppIcon(it) },
                             loadCustomFile = { viewModel.loadCustomIconFile(it) }
                         )

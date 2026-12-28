@@ -12,10 +12,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.models.ClockAnimation
 import com.example.models.ClockConfig
+import com.example.models.ClockEffectType
 import com.example.models.ClockFontChoice
 import com.example.models.ClockStylePreset
 import com.example.models.CompanionConfig
 import com.example.models.CompanionStyle
+import com.example.models.CustomMonetPalette
 import com.example.models.DockStyle
 import com.example.models.DrawerConfig
 import com.example.models.DrawerDensity
@@ -23,12 +25,16 @@ import com.example.models.DrawerScrollOrientation
 import com.example.models.EdgeHandleSide
 import com.example.models.FolderOpenLayout
 import com.example.models.HomeGestureAction
+import com.example.models.HomeParticleEffect
+import com.example.models.HomeThemePreset
 import com.example.models.HomeUpConfig
 import com.example.models.IconPackStyle
 import com.example.models.IconShapeType
 import com.example.models.LiveEffectType
 import com.example.models.LockScreenConfig
 import com.example.models.MoodTheme
+import com.example.models.SearchBarPosition
+import com.example.models.SearchEngine
 import com.example.models.TimeMood
 import com.example.models.WallpaperPreset
 import com.example.models.WidgetBgConfig
@@ -157,6 +163,27 @@ class LauncherPreferences(private val context: Context) {
         val BATTERY_ORB_COLOR = longPreferencesKey("battery_orb_color")
         val FOCUS_MINUTES = intPreferencesKey("focus_minutes")
         val FOCUS_COLOR = longPreferencesKey("focus_color")
+
+        // New Theme Park, Sub-grid, Loops, Particles, Search & Clock FX keys
+        val DRAWER_SHOW_FAVS = booleanPreferencesKey("drawer_show_favs")
+        val UNIFORM_ICON_BG = booleanPreferencesKey("uniform_icon_bg")
+        val UNIFORM_ICON_BG_HEX = longPreferencesKey("uniform_icon_bg_hex")
+        val CLOCK_EFFECT = stringPreferencesKey("clock_effect")
+        val HOME_PAGE_COUNT = intPreferencesKey("home_page_count")
+        val LOOP_PAGES = booleanPreferencesKey("loop_pages")
+        val SUB_GRID = booleanPreferencesKey("sub_grid")
+        val HOME_ICON_SIZE = floatPreferencesKey("home_icon_size")
+        val HOME_PARALLAX = booleanPreferencesKey("home_parallax")
+        val HOME_PARALLAX_STRENGTH = floatPreferencesKey("home_parallax_strength")
+        val HOME_PARTICLES = stringPreferencesKey("home_particles")
+        val HOME_THEME_PRESET = stringPreferencesKey("home_theme_preset")
+        val SEARCH_BAR_POS = stringPreferencesKey("search_bar_pos")
+        val SEARCH_ENGINE = stringPreferencesKey("search_engine")
+        val CONTACTS_SEARCH_ON = booleanPreferencesKey("contacts_search_on")
+        val MONET_ENABLED = booleanPreferencesKey("monet_enabled")
+        val MONET_PRIMARY = longPreferencesKey("monet_primary")
+        val MONET_SECONDARY = longPreferencesKey("monet_secondary")
+        val MONET_TERTIARY = longPreferencesKey("monet_tertiary")
     }
 
     val moodTheme: Flow<MoodTheme> = context.prismDataStore.data.map { prefs ->
@@ -175,6 +202,18 @@ class LauncherPreferences(private val context: Context) {
             iconShape = enumOrDefault(prefs[Keys.ICON_SHAPE], IconShapeType.SQUIRCLE),
             iconPackStyle = enumOrDefault(prefs[Keys.ICON_PACK], IconPackStyle.ORIGINAL),
             honorEdgeDockEnabled = prefs[Keys.EDGE_DOCK] ?: true,
+            showFavoritesRow = prefs[Keys.DRAWER_SHOW_FAVS] ?: true,
+            uniformIconBacking = prefs[Keys.UNIFORM_ICON_BG] ?: false,
+            uniformIconBgHex = prefs[Keys.UNIFORM_ICON_BG_HEX] ?: 0xFF18233B,
+        )
+    }
+
+    val monetPalette: Flow<CustomMonetPalette> = context.prismDataStore.data.map { prefs ->
+        CustomMonetPalette(
+            enabled = prefs[Keys.MONET_ENABLED] ?: false,
+            primaryHex = prefs[Keys.MONET_PRIMARY] ?: 0xFF38BDF8,
+            secondaryHex = prefs[Keys.MONET_SECONDARY] ?: 0xFF818CF8,
+            tertiaryHex = prefs[Keys.MONET_TERTIARY] ?: 0xFF34D399,
         )
     }
 
@@ -193,6 +232,7 @@ class LauncherPreferences(private val context: Context) {
             style = enumOrDefault(prefs[Keys.CLOCK_STYLE], ClockStylePreset.DIGITAL_BOLD),
             font = enumOrDefault(prefs[Keys.CLOCK_FONT], ClockFontChoice.OUTFIT),
             animation = enumOrDefault(prefs[Keys.CLOCK_ANIM], ClockAnimation.BREATHE),
+            clockEffect = enumOrDefault(prefs[Keys.CLOCK_EFFECT], ClockEffectType.NONE),
             customMessage = prefs[Keys.CLOCK_MSG] ?: "Stay curious today",
             showSeconds = prefs[Keys.CLOCK_SECONDS] ?: false,
             showDate = prefs[Keys.CLOCK_DATE] ?: true,
@@ -260,6 +300,17 @@ class LauncherPreferences(private val context: Context) {
         HomeUpConfig(
             homeRows = (prefs[Keys.HOME_ROWS] ?: 6).coerceIn(4, 7),
             homeCols = (prefs[Keys.HOME_COLS] ?: 4).coerceIn(3, 6),
+            homePageCount = (prefs[Keys.HOME_PAGE_COUNT] ?: 3).coerceIn(1, 6),
+            loopPagesEnabled = prefs[Keys.LOOP_PAGES] ?: true,
+            subGridEnabled = prefs[Keys.SUB_GRID] ?: false,
+            homeIconSizeDp = (prefs[Keys.HOME_ICON_SIZE] ?: 52f).coerceIn(36f, 68f),
+            homeParallaxEnabled = prefs[Keys.HOME_PARALLAX] ?: true,
+            homeParallaxStrength = (prefs[Keys.HOME_PARALLAX_STRENGTH] ?: 1.0f).coerceIn(0f, 1.8f),
+            homeParticleEffect = enumOrDefault(prefs[Keys.HOME_PARTICLES], HomeParticleEffect.STARLIGHT),
+            homeThemePreset = enumOrDefault(prefs[Keys.HOME_THEME_PRESET], HomeThemePreset.PRISM_GLASS),
+            searchBarPosition = enumOrDefault(prefs[Keys.SEARCH_BAR_POS], SearchBarPosition.ABOVE_DOCK),
+            searchEngine = enumOrDefault(prefs[Keys.SEARCH_ENGINE], SearchEngine.GOOGLE),
+            contactsSearchEnabled = prefs[Keys.CONTACTS_SEARCH_ON] ?: false,
             dockStyle = enumOrDefault(prefs[Keys.DOCK_STYLE], DockStyle.GLASS),
             defaultFolderLayout = enumOrDefault(prefs[Keys.DEFAULT_FOLDER_LAYOUT], FolderOpenLayout.RING),
             swipeDownAction = enumOrDefault(prefs[Keys.SWIPE_DOWN_ACTION], HomeGestureAction.NOTIFICATIONS),
@@ -319,6 +370,18 @@ class LauncherPreferences(private val context: Context) {
             it[Keys.ICON_SHAPE] = config.iconShape.name
             it[Keys.ICON_PACK] = config.iconPackStyle.name
             it[Keys.EDGE_DOCK] = config.honorEdgeDockEnabled
+            it[Keys.DRAWER_SHOW_FAVS] = config.showFavoritesRow
+            it[Keys.UNIFORM_ICON_BG] = config.uniformIconBacking
+            it[Keys.UNIFORM_ICON_BG_HEX] = config.uniformIconBgHex
+        }
+    }
+
+    suspend fun setMonetPalette(palette: CustomMonetPalette) {
+        context.prismDataStore.edit {
+            it[Keys.MONET_ENABLED] = palette.enabled
+            it[Keys.MONET_PRIMARY] = palette.primaryHex
+            it[Keys.MONET_SECONDARY] = palette.secondaryHex
+            it[Keys.MONET_TERTIARY] = palette.tertiaryHex
         }
     }
 
@@ -337,6 +400,7 @@ class LauncherPreferences(private val context: Context) {
             it[Keys.CLOCK_STYLE] = config.style.name
             it[Keys.CLOCK_FONT] = config.font.name
             it[Keys.CLOCK_ANIM] = config.animation.name
+            it[Keys.CLOCK_EFFECT] = config.clockEffect.name
             it[Keys.CLOCK_MSG] = config.customMessage
             it[Keys.CLOCK_SECONDS] = config.showSeconds
             it[Keys.CLOCK_DATE] = config.showDate
@@ -404,6 +468,17 @@ class LauncherPreferences(private val context: Context) {
         context.prismDataStore.edit {
             it[Keys.HOME_ROWS] = config.homeRows.coerceIn(4, 7)
             it[Keys.HOME_COLS] = config.homeCols.coerceIn(3, 6)
+            it[Keys.HOME_PAGE_COUNT] = config.homePageCount.coerceIn(1, 6)
+            it[Keys.LOOP_PAGES] = config.loopPagesEnabled
+            it[Keys.SUB_GRID] = config.subGridEnabled
+            it[Keys.HOME_ICON_SIZE] = config.homeIconSizeDp.coerceIn(36f, 68f)
+            it[Keys.HOME_PARALLAX] = config.homeParallaxEnabled
+            it[Keys.HOME_PARALLAX_STRENGTH] = config.homeParallaxStrength.coerceIn(0f, 1.8f)
+            it[Keys.HOME_PARTICLES] = config.homeParticleEffect.name
+            it[Keys.HOME_THEME_PRESET] = config.homeThemePreset.name
+            it[Keys.SEARCH_BAR_POS] = config.searchBarPosition.name
+            it[Keys.SEARCH_ENGINE] = config.searchEngine.name
+            it[Keys.CONTACTS_SEARCH_ON] = config.contactsSearchEnabled
             it[Keys.DOCK_STYLE] = config.dockStyle.name
             it[Keys.DEFAULT_FOLDER_LAYOUT] = config.defaultFolderLayout.name
             it[Keys.SWIPE_DOWN_ACTION] = config.swipeDownAction.name

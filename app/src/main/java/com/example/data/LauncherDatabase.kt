@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "app_usage")
@@ -22,6 +24,7 @@ data class AppUsageEntity(
     val eveningCount: Int = 0,
     val nightCount: Int = 0,
     val isHidden: Boolean = false,
+    val isLocked: Boolean = false,
 )
 
 @Entity(tableName = "custom_icons")
@@ -74,6 +77,9 @@ data class FolderEntity(
     val tintAlpha: Float,
     val showLabel: Boolean,
     val appPackagesCsv: String,
+    val tapAsAppPackage: String? = null,
+    val popupStyle: Boolean = true,
+    val folderCols: Int = 3,
 )
 
 @Entity(tableName = "home_items")
@@ -87,6 +93,11 @@ data class HomeItemEntity(
     val itemType: String,
     val packageName: String?,
     val folderId: String?,
+    val page: Int = 0,
+    val offsetXFrac: Float = 0f,
+    val offsetYFrac: Float = 0f,
+    val stackGroupId: String? = null,
+    val appWidgetId: Int = -1,
 )
 
 @Dao
@@ -188,12 +199,13 @@ interface HomeItemDao {
     suspend fun deleteAt(isDock: Boolean, row: Int, col: Int)
 
     @Query(
-        "DELETE FROM home_items WHERE isDock = :isDock " +
+        "DELETE FROM home_items WHERE isDock = :isDock AND page = :page " +
             "AND row < :endRow AND (row + spanRows) > :startRow " +
             "AND col < :endCol AND (col + spanCols) > :startCol"
     )
     suspend fun deleteOverlapping(
         isDock: Boolean,
+        page: Int,
         startRow: Int,
         endRow: Int,
         startCol: Int,
@@ -217,7 +229,7 @@ interface HomeItemDao {
         FolderEntity::class,
         HomeItemEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class LauncherDatabase : RoomDatabase() {
@@ -233,6 +245,20 @@ abstract class LauncherDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: LauncherDatabase? = null
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE app_usage ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE folders ADD COLUMN tapAsAppPackage TEXT")
+                db.execSQL("ALTER TABLE folders ADD COLUMN popupStyle INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE folders ADD COLUMN folderCols INTEGER NOT NULL DEFAULT 3")
+                db.execSQL("ALTER TABLE home_items ADD COLUMN page INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE home_items ADD COLUMN offsetXFrac REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE home_items ADD COLUMN offsetYFrac REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE home_items ADD COLUMN stackGroupId TEXT")
+                db.execSQL("ALTER TABLE home_items ADD COLUMN appWidgetId INTEGER NOT NULL DEFAULT -1")
+            }
+        }
+
         fun getInstance(context: Context): LauncherDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -240,6 +266,7 @@ abstract class LauncherDatabase : RoomDatabase() {
                     LauncherDatabase::class.java,
                     "prismlock.db"
                 )
+                    .addMigrations(MIGRATION_3_4)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build().also { INSTANCE = it }
             }

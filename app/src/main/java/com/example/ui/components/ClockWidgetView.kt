@@ -61,6 +61,7 @@ import com.example.graphics.WallpaperSceneAnalysis
 import com.example.graphics.WallpaperSceneAnalyzer
 import com.example.models.ClockAnimation
 import com.example.models.ClockConfig
+import com.example.models.ClockEffectType
 import com.example.models.ClockFontChoice
 import com.example.models.ClockStylePreset
 import com.example.models.GlyphStroke
@@ -378,6 +379,74 @@ fun StyledClockDisplay(
                 .then(animModifier),
             contentAlignment = Alignment.Center
         ) {
+            if (config.clockEffect != ClockEffectType.NONE) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val rad = size.minDimension * 0.44f
+                    when (config.clockEffect) {
+                        ClockEffectType.NEON_GLOW -> {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(primaryColor.copy(alpha = 0.36f), Color.Transparent),
+                                    center = Offset(cx, cy),
+                                    radius = rad * 1.45f
+                                ),
+                                radius = rad * 1.45f,
+                                center = Offset(cx, cy)
+                            )
+                        }
+                        ClockEffectType.GLASS_SHEEN -> {
+                            val sx = size.width * (shimmer * 1.4f - 0.2f)
+                            drawLine(
+                                brush = Brush.linearGradient(
+                                    listOf(Color.Transparent, Color.White.copy(alpha = 0.30f), Color.Transparent)
+                                ),
+                                start = Offset(sx - 60f, 0f),
+                                end = Offset(sx + 60f, size.height),
+                                strokeWidth = 42.dp.toPx()
+                            )
+                        }
+                        ClockEffectType.CHROMATIC_EDGE -> {
+                            drawCircle(
+                                color = Color(0xFF22D3EE).copy(alpha = 0.28f),
+                                radius = rad * 0.92f,
+                                center = Offset(cx - 8f, cy),
+                                style = Stroke(width = 3.dp.toPx())
+                            )
+                            drawCircle(
+                                color = Color(0xFFF43F5E).copy(alpha = 0.28f),
+                                radius = rad * 0.92f,
+                                center = Offset(cx + 8f, cy),
+                                style = Stroke(width = 3.dp.toPx())
+                            )
+                        }
+                        ClockEffectType.PULSE_AURA -> {
+                            val pulseR = rad * (0.85f + 0.35f * (breathe - 0.96f) / 0.07f)
+                            drawCircle(
+                                color = primaryColor.copy(alpha = 0.28f * pulseAlpha),
+                                radius = pulseR,
+                                center = Offset(cx, cy),
+                                style = Stroke(width = 4.dp.toPx())
+                            )
+                        }
+                        ClockEffectType.PARTICLE_HALO -> {
+                            val baseAngle = shimmer * 2f * PI.toFloat()
+                            for (i in 0 until 12) {
+                                val ang = baseAngle + i * (2f * PI.toFloat() / 12f)
+                                val px = cx + cos(ang) * rad * 1.05f
+                                val py = cy + sin(ang) * rad * 0.62f
+                                drawCircle(
+                                    color = (if (i % 2 == 0) primaryColor else mood.secondary).copy(alpha = 0.68f),
+                                    radius = (2f + (i % 3)).dp.toPx(),
+                                    center = Offset(px, py)
+                                )
+                            }
+                        }
+                        ClockEffectType.NONE -> Unit
+                    }
+                }
+            }
             when (config.style) {
                 ClockStylePreset.DIGITAL_BOLD -> {
                     Column(

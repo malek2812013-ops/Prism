@@ -156,6 +156,7 @@ enum class HomeItemType {
     WIDGET_BATTERY_ORB,
     WIDGET_FOCUS_TIMER,
     WIDGET_HABIT_COUNTER,
+    WIDGET_SYSTEM,
     SHORTCUT_LOCK,
     SHORTCUT_STUDIO
 }
@@ -170,6 +171,9 @@ data class LauncherFolder(
     val tintAlpha: Float = 0.22f,
     val showLabel: Boolean = true,
     val appPackages: List<String> = emptyList(),
+    val tapAsAppPackage: String? = null,
+    val popupStyle: Boolean = true,
+    val folderCols: Int = 3,
 )
 
 data class HomeSlotItem(
@@ -182,6 +186,11 @@ data class HomeSlotItem(
     val itemType: HomeItemType,
     val packageName: String? = null,
     val folderId: String? = null,
+    val page: Int = 0,
+    val offsetXFrac: Float = 0f,
+    val offsetYFrac: Float = 0f,
+    val stackGroupId: String? = null,
+    val appWidgetId: Int = -1,
 )
 
 enum class WidgetBgStyle(val displayName: String) {
@@ -228,6 +237,54 @@ enum class ClockAnimation(val displayName: String) {
     PULSE("Pulse"),
     STATIC("None")
 }
+
+enum class ClockEffectType(val displayName: String) {
+    NONE("Clean"),
+    NEON_GLOW("Neon Glow"),
+    GLASS_SHEEN("Glass Sheen"),
+    CHROMATIC_EDGE("Chromatic"),
+    PULSE_AURA("Pulse Aura"),
+    PARTICLE_HALO("Spark Halo")
+}
+
+enum class HomeParticleEffect(val displayName: String) {
+    NONE("Off"),
+    STARLIGHT("Starlight"),
+    ORBS("Soft Orbs"),
+    PETALS("Light Drift"),
+    CYBER_SPARKS("Cyber Sparks")
+}
+
+enum class HomeThemePreset(val displayName: String, val subtitle: String, val moodTheme: MoodTheme) {
+    PRISM_GLASS("Prism Glass", "Frosted aurora & crystal depth", MoodTheme.AURORA),
+    SOFT_PASTEL("Soft Pastel", "Warm paper & gentle ink", MoodTheme.INK_FOUNTAIN),
+    CYBER_NEON("Cyber Neon", "Vivid berry & glowing borders", MoodTheme.PLAYFUL),
+    MINIMAL_ZEN("Minimal Zen", "Quiet sage & clean spacing", MoodTheme.CALM),
+    OBSIDIAN_PRO("Obsidian Pro", "Amber highlights & crisp contrast", MoodTheme.ENERGETIC),
+    WALLPAPER_MONET("Wallpaper Monet", "Auto colors extracted from wallpaper", MoodTheme.AURORA)
+}
+
+enum class SearchBarPosition(val displayName: String) {
+    ABOVE_DOCK("Above Dock"),
+    BOTTOM_DOCK("Below Dock"),
+    TOP("Top"),
+    HIDDEN("Hidden")
+}
+
+enum class SearchEngine(val displayName: String, val urlPrefix: String) {
+    GOOGLE("Google", "https://www.google.com/search?q="),
+    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q="),
+    BING("Bing", "https://www.bing.com/search?q="),
+    YOUTUBE("YouTube", "https://www.youtube.com/results?search_query="),
+    BRAVE("Brave", "https://search.brave.com/search?q=")
+}
+
+data class CustomMonetPalette(
+    val enabled: Boolean = false,
+    val primaryHex: Long = 0xFF38BDF8,
+    val secondaryHex: Long = 0xFF818CF8,
+    val tertiaryHex: Long = 0xFF34D399,
+)
 
 enum class LiveEffectType(val displayName: String) {
     AURORA_DRIFT("Aurora Drift"),
@@ -314,6 +371,9 @@ data class DrawerConfig(
     val iconShape: IconShapeType = IconShapeType.SQUIRCLE,
     val iconPackStyle: IconPackStyle = IconPackStyle.ORIGINAL,
     val honorEdgeDockEnabled: Boolean = true,
+    val showFavoritesRow: Boolean = true,
+    val uniformIconBacking: Boolean = false,
+    val uniformIconBgHex: Long = 0xFF18233B,
 )
 
 data class WidgetBgConfig(
@@ -328,6 +388,7 @@ data class ClockConfig(
     val style: ClockStylePreset = ClockStylePreset.DIGITAL_BOLD,
     val font: ClockFontChoice = ClockFontChoice.OUTFIT,
     val animation: ClockAnimation = ClockAnimation.BREATHE,
+    val clockEffect: ClockEffectType = ClockEffectType.NONE,
     val customMessage: String = "Stay curious today",
     val showSeconds: Boolean = false,
     val showDate: Boolean = true,
@@ -417,6 +478,7 @@ data class InstalledApp(
     val launchCount: Int = 0,
     val lastLaunchedMillis: Long = 0L,
     val isHidden: Boolean = false,
+    val isLocked: Boolean = false,
     val customIconPath: String? = null,
     val isSystemApp: Boolean = false,
 )
@@ -509,6 +571,17 @@ enum class WallpaperTarget(val displayName: String) {
 data class HomeUpConfig(
     val homeRows: Int = 6,
     val homeCols: Int = 4,
+    val homePageCount: Int = 3,
+    val loopPagesEnabled: Boolean = true,
+    val subGridEnabled: Boolean = false,
+    val homeIconSizeDp: Float = 52f,
+    val homeParallaxEnabled: Boolean = true,
+    val homeParallaxStrength: Float = 1.0f,
+    val homeParticleEffect: HomeParticleEffect = HomeParticleEffect.STARLIGHT,
+    val homeThemePreset: HomeThemePreset = HomeThemePreset.PRISM_GLASS,
+    val searchBarPosition: SearchBarPosition = SearchBarPosition.ABOVE_DOCK,
+    val searchEngine: SearchEngine = SearchEngine.GOOGLE,
+    val contactsSearchEnabled: Boolean = false,
     val dockStyle: DockStyle = DockStyle.GLASS,
     val defaultFolderLayout: FolderOpenLayout = FolderOpenLayout.RING,
     val swipeDownAction: HomeGestureAction = HomeGestureAction.NOTIFICATIONS,

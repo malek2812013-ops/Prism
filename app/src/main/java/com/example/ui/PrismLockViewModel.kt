@@ -115,6 +115,9 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
     val interactiveWidgetsConfig: StateFlow<com.example.models.InteractiveWidgetsConfig> = repo.interactiveWidgetsConfig
         .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.models.InteractiveWidgetsConfig())
 
+    val monetPalette: StateFlow<com.example.models.CustomMonetPalette> = repo.monetPalette
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.models.CustomMonetPalette())
+
     private val _activeEdgeEvent = MutableStateFlow<com.example.services.EdgeLightingEvent?>(null)
     val activeEdgeEvent: StateFlow<com.example.services.EdgeLightingEvent?> = _activeEdgeEvent.asStateFlow()
 
@@ -162,6 +165,7 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
                 launchCount = u?.launchCount ?: 0,
                 lastLaunchedMillis = u?.lastLaunchedMillis ?: 0L,
                 isHidden = u?.isHidden ?: false,
+                isLocked = u?.isLocked ?: false,
                 customIconPath = iconByPkg[app.packageName],
                 isSystemApp = app.isSystemApp,
             )
@@ -252,9 +256,93 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         appsRepo.launchSplitPair(pair.firstPackage, pair.secondPackage)
     }
 
+    fun showMessage(msg: String) = postToast(msg)
+
     fun toggleHideApp(packageName: String) {
         viewModelScope.launch {
             repo.toggleHidden(packageName)
+        }
+    }
+
+    fun toggleLockApp(packageName: String) {
+        viewModelScope.launch {
+            repo.toggleLocked(packageName)
+        }
+    }
+
+    fun launchAppWithLockCheck(context: android.content.Context, app: InstalledApp) {
+        if (!app.isLocked) {
+            launchApp(app)
+            return
+        }
+        com.example.data.BiometricAppLockHelper.authenticate(
+            context = context,
+            title = "Unlock ${app.label}",
+            subtitle = "Verify fingerprint, face, or PIN to open",
+            onSuccess = { launchApp(app) },
+            onFailure = { msg -> postToast(msg) }
+        )
+    }
+
+    fun applyHomeThemePreset(preset: com.example.models.HomeThemePreset) {
+        viewModelScope.launch {
+            updateHomeUpConfig { it.copy(homeThemePreset = preset) }
+            if (preset == com.example.models.HomeThemePreset.WALLPAPER_MONET) {
+                extractAndApplyMonetPalette()
+            } else {
+                repo.preferences.setMonetPalette(monetPalette.value.copy(enabled = false))
+                repo.preferences.setMoodTheme(preset.moodTheme)
+                postToast("Applied ${preset.displayName} theme")
+            }
+        }
+    }
+
+    fun extractAndApplyMonetPalette() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val lock = lockScreenConfig.value
+            val resId = when (lock.wallpaperPreset) {
+                WallpaperPreset.PRISM_PEAK -> R.drawable.img_wallpaper_prism
+                WallpaperPreset.MONSTERA_CRYSTAL -> R.drawable.img_wallpaper_botanical
+                WallpaperPreset.NEBULA_ASTRONAUT -> R.drawable.img_wallpaper_astronaut
+                WallpaperPreset.CUSTOM_PHOTO -> null
+            }
+            val bmp = DepthMaskProcessor.decodeSampledWallpaper(
+                context = app,
+                drawableResId = resId,
+                customUri = if (lock.wallpaperPreset == WallpaperPreset.CUSTOM_PHOTO) lock.customWallpaperUri else null,
+                maxDimen = 360
+            )
+            val analysis = com.example.graphics.WallpaperSceneAnalyzer.analyze(bmp, null)
+            val palette = com.example.models.CustomMonetPalette(
+                enabled = true,
+                primaryHex = analysis.accentHex,
+                secondaryHex = analysis.secondaryHex,
+                tertiaryHex = if (analysis.isLightSky) 0xFF152744 else 0xFF34D399,
+            )
+            repo.preferences.setMonetPalette(palette)
+            repo.preferences.setHomeUpConfig(homeUpConfig.value.copy(homeThemePreset = com.example.models.HomeThemePreset.WALLPAPER_MONET))
+            postToast("Monet palette applied (${analysis.sceneLabel})")
+        }
+    }
+
+    fun clearMonetPalette() {
+        viewModelScope.launch {
+            repo.preferences.setMonetPalette(monetPalette.value.copy(enabled = false))
+            postToast("Monet colors reset")
+        }
+    }
+
+    suspend fun exportBackupJson(): String = com.example.data.LauncherBackupManager.exportToJson(db, prefs)
+
+    fun importBackupJson(rawJson: String) {
+        viewModelScope.launch {
+            val res = com.example.data.LauncherBackupManager.importFromJson(rawJson, db, prefs, repo)
+            res.onSuccess { info ->
+                postToast("Restored ${info.restoredItems} items & ${info.restoredFolders} folders")
+            }.onFailure { err ->
+                postToast(err.localizedMessage ?: "Invalid backup JSON")
+            }
         }
     }
 
@@ -546,7 +634,7 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         }.getOrNull()
     }
 
-    fun placeAppAt(row: Int, col: Int, isDock: Boolean, packageName: String) {
+    fun placeAppAt(row: Int, col: Int, isDock: Boolean, packageName: String, page: Int = 0) {
         viewModelScope.launch {
             val id = java.util.UUID.randomUUID().toString()
             repo.upsertHomeItem(
@@ -558,6 +646,7 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
                     spanCols = 1,
                     itemType = HomeItemType.APP,
                     packageName = packageName,
+                    page = if (isDock) 0 else page.coerceAtLeast(0),
                 )
             )
         }
@@ -569,6 +658,7 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         type: HomeItemType,
         spanCols: Int = homeUpConfig.value.homeCols,
         spanRows: Int = 1,
+        page: Int = 0,
     ) {
         viewModelScope.launch {
             val cols = homeUpConfig.value.homeCols
@@ -587,21 +677,92 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
                     spanCols = safeSpanCols,
                     spanRows = safeSpanRows,
                     itemType = type,
+                    page = page.coerceAtLeast(0),
                 )
             )
             postToast("Added to Home")
         }
     }
 
+    fun placeSystemWidgetAt(
+        row: Int,
+        col: Int,
+        page: Int,
+        appWidgetId: Int,
+        spanCols: Int = homeUpConfig.value.homeCols,
+        spanRows: Int = 2,
+    ) {
+        viewModelScope.launch {
+            val cols = homeUpConfig.value.homeCols
+            val rows = homeUpConfig.value.homeRows
+            val safeSpanCols = spanCols.coerceIn(1, cols)
+            val safeSpanRows = spanRows.coerceIn(1, rows)
+            val safeCol = if (safeSpanCols >= cols) 0 else col.coerceIn(0, cols - safeSpanCols)
+            val safeRow = row.coerceIn(0, rows - safeSpanRows)
+            repo.upsertHomeItem(
+                HomeSlotItem(
+                    id = java.util.UUID.randomUUID().toString(),
+                    row = safeRow,
+                    col = safeCol,
+                    isDock = false,
+                    spanCols = safeSpanCols,
+                    spanRows = safeSpanRows,
+                    itemType = HomeItemType.WIDGET_SYSTEM,
+                    page = page.coerceAtLeast(0),
+                    appWidgetId = appWidgetId,
+                )
+            )
+            postToast("Added Android widget to Home")
+        }
+    }
+
+    fun addWidgetToStack(anchorItem: HomeSlotItem, newType: HomeItemType) {
+        viewModelScope.launch {
+            val groupId = anchorItem.stackGroupId ?: java.util.UUID.randomUUID().toString()
+            if (anchorItem.stackGroupId == null) {
+                repo.upsertHomeItem(anchorItem.copy(stackGroupId = groupId), replaceOverlap = false)
+            }
+            repo.upsertHomeItem(
+                HomeSlotItem(
+                    id = java.util.UUID.randomUUID().toString(),
+                    row = anchorItem.row,
+                    col = anchorItem.col,
+                    isDock = false,
+                    spanCols = anchorItem.spanCols,
+                    spanRows = anchorItem.spanRows,
+                    itemType = newType,
+                    page = anchorItem.page,
+                    offsetXFrac = anchorItem.offsetXFrac,
+                    offsetYFrac = anchorItem.offsetYFrac,
+                    stackGroupId = groupId,
+                ),
+                replaceOverlap = false
+            )
+            postToast("Stacked widget — swipe left/right to flip!")
+        }
+    }
+
+    fun nudgeHomeItemSubGrid(item: HomeSlotItem, offsetXFrac: Float, offsetYFrac: Float) {
+        viewModelScope.launch {
+            repo.upsertHomeItem(
+                item.copy(
+                    offsetXFrac = offsetXFrac.coerceIn(-0.55f, 0.55f),
+                    offsetYFrac = offsetYFrac.coerceIn(-0.55f, 0.55f),
+                ),
+                replaceOverlap = false
+            )
+        }
+    }
+
     fun placeWidgetOnNextFreeRow(type: HomeItemType, spanCols: Int = homeUpConfig.value.homeCols, spanRows: Int = 1) {
         val rows = homeUpConfig.value.homeRows
         val occupiedRows = buildSet {
-            homeItems.value.filter { !it.isDock }.forEach { item ->
+            homeItems.value.filter { !it.isDock && it.page == 0 }.forEach { item ->
                 for (r in item.row until (item.row + item.spanRows)) add(r)
             }
         }
         val freeRow = (0 until rows).firstOrNull { it !in occupiedRows } ?: 0
-        placeWidgetAt(row = freeRow, col = 0, type = type, spanCols = spanCols, spanRows = spanRows)
+        placeWidgetAt(row = freeRow, col = 0, type = type, spanCols = spanCols, spanRows = spanRows, page = 0)
     }
 
     fun resizeHomeItem(item: HomeSlotItem, newSpanCols: Int, newSpanRows: Int) {
@@ -643,6 +804,8 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         iconShape: IconShapeType = drawerConfig.value.iconShape,
         tintHex: Long = moodTheme.value.primaryHex,
         appPackages: List<String> = emptyList(),
+        page: Int = 0,
+        popupStyle: Boolean = true,
     ) {
         viewModelScope.launch {
             val folderId = java.util.UUID.randomUUID().toString()
@@ -656,6 +819,7 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
                 tintAlpha = 0.28f,
                 showLabel = true,
                 appPackages = appPackages,
+                popupStyle = popupStyle,
             )
             repo.upsertFolder(folder)
             repo.upsertHomeItem(
@@ -667,6 +831,7 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
                     spanCols = 1,
                     itemType = HomeItemType.FOLDER,
                     folderId = folderId,
+                    page = if (isDock) 0 else page.coerceAtLeast(0),
                 )
             )
             postToast("Created folder \"${folder.name}\"")
@@ -688,6 +853,10 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun removeHomeItem(id: String) {
         viewModelScope.launch {
+            val existing = homeItems.value.firstOrNull { it.id == id }
+            if (existing != null && existing.appWidgetId > 0) {
+                com.example.data.HomeAppWidgetManager.deleteWidgetId(getApplication(), existing.appWidgetId)
+            }
             repo.removeHomeItem(id)
         }
     }

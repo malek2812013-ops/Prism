@@ -46,6 +46,7 @@ class LauncherRepository(
     val homeUpConfig: Flow<com.example.models.HomeUpConfig> = preferences.homeUpConfig
     val edgeLightingConfig: Flow<com.example.models.EdgeLightingConfig> = preferences.edgeLightingConfig
     val interactiveWidgetsConfig: Flow<com.example.models.InteractiveWidgetsConfig> = preferences.interactiveWidgetsConfig
+    val monetPalette: Flow<com.example.models.CustomMonetPalette> = preferences.monetPalette
 
     val usageFlow: Flow<List<AppUsageEntity>> = db.appUsageDao().observeAll()
     val customIconsFlow: Flow<List<CustomIconEntity>> = db.customIconDao().observeAll()
@@ -73,7 +74,10 @@ class LauncherRepository(
                 tintHex = e.tintHex,
                 tintAlpha = e.tintAlpha,
                 showLabel = e.showLabel,
-                appPackages = e.appPackagesCsv.split(",").filter { it.isNotBlank() }
+                appPackages = e.appPackagesCsv.split(",").filter { it.isNotBlank() },
+                tapAsAppPackage = e.tapAsAppPackage,
+                popupStyle = e.popupStyle,
+                folderCols = e.folderCols.coerceIn(2, 5),
             )
         }
     }
@@ -90,6 +94,11 @@ class LauncherRepository(
                 itemType = runCatching { HomeItemType.valueOf(e.itemType) }.getOrDefault(HomeItemType.APP),
                 packageName = e.packageName,
                 folderId = e.folderId,
+                page = e.page.coerceAtLeast(0),
+                offsetXFrac = e.offsetXFrac.coerceIn(-0.6f, 0.6f),
+                offsetYFrac = e.offsetYFrac.coerceIn(-0.6f, 0.6f),
+                stackGroupId = e.stackGroupId,
+                appWidgetId = e.appWidgetId,
             )
         }
     }
@@ -113,6 +122,12 @@ class LauncherRepository(
         val dao = db.appUsageDao()
         val current = dao.get(packageName) ?: AppUsageEntity(packageName = packageName)
         dao.upsert(current.copy(isHidden = !current.isHidden))
+    }
+
+    suspend fun toggleLocked(packageName: String) {
+        val dao = db.appUsageDao()
+        val current = dao.get(packageName) ?: AppUsageEntity(packageName = packageName)
+        dao.upsert(current.copy(isLocked = !current.isLocked))
     }
 
     suspend fun clearUsageHistory() {
@@ -240,16 +255,19 @@ class LauncherRepository(
         db.savedClockDao().deleteById(id)
     }
 
-    suspend fun upsertHomeItem(item: HomeSlotItem) {
+    suspend fun upsertHomeItem(item: HomeSlotItem, replaceOverlap: Boolean = true) {
         val safeSpanCols = item.spanCols.coerceAtLeast(1)
         val safeSpanRows = item.spanRows.coerceAtLeast(1)
-        db.homeItemDao().deleteOverlapping(
-            isDock = item.isDock,
-            startRow = item.row,
-            endRow = item.row + safeSpanRows,
-            startCol = item.col,
-            endCol = item.col + safeSpanCols
-        )
+        if (replaceOverlap && item.stackGroupId == null) {
+            db.homeItemDao().deleteOverlapping(
+                isDock = item.isDock,
+                page = item.page,
+                startRow = item.row,
+                endRow = item.row + safeSpanRows,
+                startCol = item.col,
+                endCol = item.col + safeSpanCols
+            )
+        }
         db.homeItemDao().upsert(
             HomeItemEntity(
                 id = item.id,
@@ -261,6 +279,11 @@ class LauncherRepository(
                 itemType = item.itemType.name,
                 packageName = item.packageName,
                 folderId = item.folderId,
+                page = item.page.coerceAtLeast(0),
+                offsetXFrac = item.offsetXFrac.coerceIn(-0.6f, 0.6f),
+                offsetYFrac = item.offsetYFrac.coerceIn(-0.6f, 0.6f),
+                stackGroupId = item.stackGroupId,
+                appWidgetId = item.appWidgetId,
             )
         )
     }
@@ -285,6 +308,9 @@ class LauncherRepository(
                 tintAlpha = folder.tintAlpha,
                 showLabel = folder.showLabel,
                 appPackagesCsv = folder.appPackages.distinct().joinToString(","),
+                tapAsAppPackage = folder.tapAsAppPackage,
+                popupStyle = folder.popupStyle,
+                folderCols = folder.folderCols.coerceIn(2, 5),
             )
         )
     }

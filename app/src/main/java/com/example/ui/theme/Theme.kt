@@ -10,9 +10,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.models.CustomMonetPalette
 import com.example.models.MoodTheme
 
 val LocalMoodTheme = staticCompositionLocalOf { MoodTheme.AURORA }
+val LocalMonetPalette = staticCompositionLocalOf { CustomMonetPalette() }
 
 private val PrismShapes = Shapes(
     small = RoundedCornerShape(12.dp),
@@ -24,19 +26,24 @@ private val PrismShapes = Shapes(
 @Composable
 fun PrismLockTheme(
     moodTheme: MoodTheme = MoodTheme.AURORA,
+    monetPalette: CustomMonetPalette = CustomMonetPalette(),
     content: @Composable () -> Unit,
 ) {
+    val activePrimary = if (monetPalette.enabled) Color(monetPalette.primaryHex) else moodTheme.primary
+    val activeSecondary = if (monetPalette.enabled) Color(monetPalette.secondaryHex) else moodTheme.secondary
+    val activeTertiary = if (monetPalette.enabled) Color(monetPalette.tertiaryHex) else moodTheme.tertiary
+
     val colorScheme = if (moodTheme.isDark) {
         darkColorScheme(
-            primary = moodTheme.primary,
+            primary = activePrimary,
             onPrimary = Color(0xFF06101D),
-            primaryContainer = moodTheme.primary.copy(alpha = 0.18f),
-            onPrimaryContainer = moodTheme.primary,
-            secondary = moodTheme.secondary,
+            primaryContainer = activePrimary.copy(alpha = 0.18f),
+            onPrimaryContainer = activePrimary,
+            secondary = activeSecondary,
             onSecondary = Color(0xFF080E1A),
-            secondaryContainer = moodTheme.secondary.copy(alpha = 0.18f),
+            secondaryContainer = activeSecondary.copy(alpha = 0.18f),
             onSecondaryContainer = moodTheme.onSurface,
-            tertiary = moodTheme.tertiary,
+            tertiary = activeTertiary,
             background = moodTheme.background,
             onBackground = moodTheme.onSurface,
             surface = moodTheme.surface,
@@ -49,15 +56,15 @@ fun PrismLockTheme(
         )
     } else {
         lightColorScheme(
-            primary = moodTheme.primary,
+            primary = activePrimary,
             onPrimary = Color.White,
-            primaryContainer = moodTheme.secondary.copy(alpha = 0.14f),
-            onPrimaryContainer = moodTheme.primary,
-            secondary = moodTheme.secondary,
+            primaryContainer = activeSecondary.copy(alpha = 0.14f),
+            onPrimaryContainer = activePrimary,
+            secondary = activeSecondary,
             onSecondary = Color.White,
             secondaryContainer = moodTheme.surfaceElevated,
             onSecondaryContainer = moodTheme.onSurface,
-            tertiary = moodTheme.tertiary,
+            tertiary = activeTertiary,
             background = moodTheme.background,
             onBackground = moodTheme.onSurface,
             surface = moodTheme.surface,
@@ -70,7 +77,10 @@ fun PrismLockTheme(
         )
     }
 
-    CompositionLocalProvider(LocalMoodTheme provides moodTheme) {
+    CompositionLocalProvider(
+        LocalMoodTheme provides moodTheme,
+        LocalMonetPalette provides monetPalette
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = AppTypography,

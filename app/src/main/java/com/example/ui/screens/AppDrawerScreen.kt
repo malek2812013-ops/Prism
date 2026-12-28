@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dock
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Splitscreen
 import androidx.compose.material.icons.filled.Tune
@@ -64,6 +66,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,6 +100,7 @@ fun AppDrawerScreen(
     onPlaceOnDock: ((InstalledApp) -> Unit)? = null,
 ) {
     val mood = LocalMoodTheme.current
+    val context = LocalContext.current
     val allApps by viewModel.installedApps.collectAsStateWithLifecycle()
     val suggested by viewModel.suggestedApps.collectAsStateWithLifecycle()
     val drawerConfig by viewModel.drawerConfig.collectAsStateWithLifecycle()
@@ -305,6 +310,47 @@ fun AppDrawerScreen(
                                 onCheckedChange = { show -> viewModel.updateDrawerConfig { it.copy(showLabels = show) } }
                             )
                         }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Pinned favorites row", style = MaterialTheme.typography.bodyMedium, color = mood.onSurface)
+                            Switch(
+                                checked = drawerConfig.showFavoritesRow,
+                                onCheckedChange = { show -> viewModel.updateDrawerConfig { it.copy(showFavoritesRow = show) } }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (drawerConfig.showFavoritesRow && query.isBlank() && activeFilter == DrawerFilter.ALL && suggested.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = mood.surface.copy(alpha = 0.84f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)),
+                    modifier = Modifier.fillMaxWidth().testTag("drawer_favorites_row")
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Text("Favorites", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            suggested.take(5).forEach { app ->
+                                DrawerAppCell(
+                                    app = app,
+                                    drawerConfig = drawerConfig.copy(iconSizeDp = drawerConfig.iconSizeDp.coerceAtMost(46f)),
+                                    viewModel = viewModel,
+                                    onClick = { viewModel.launchAppWithLockCheck(context, app) },
+                                    onLongClick = { selectedAppForSheet = app }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -358,7 +404,7 @@ fun AppDrawerScreen(
                                     app = app,
                                     drawerConfig = drawerConfig,
                                     viewModel = viewModel,
-                                    onClick = { viewModel.launchApp(app) },
+                                    onClick = { viewModel.launchAppWithLockCheck(context, app) },
                                     onLongClick = { selectedAppForSheet = app }
                                 )
                             }
@@ -398,7 +444,7 @@ fun AppDrawerScreen(
                             app = app,
                             drawerConfig = drawerConfig,
                             viewModel = viewModel,
-                            onClick = { viewModel.launchApp(app) },
+                            onClick = { viewModel.launchAppWithLockCheck(context, app) },
                             onLongClick = { selectedAppForSheet = app }
                         )
                     }
@@ -425,6 +471,8 @@ fun AppDrawerScreen(
                         shapeType = drawerConfig.iconShape,
                         packStyle = drawerConfig.iconPackStyle,
                         size = 48.dp,
+                        uniformBacking = drawerConfig.uniformIconBacking,
+                        uniformBgHex = drawerConfig.uniformIconBgHex,
                         loadSystemIcon = { viewModel.loadAppIcon(it) },
                         loadCustomFile = { viewModel.loadCustomIconFile(it) }
                     )
@@ -436,7 +484,7 @@ fun AppDrawerScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 if (onPlaceOnHome != null) {
-                    SheetActionRow(Icons.Default.AddToHomeScreen, "Add to Home 6×4 Page") {
+                    SheetActionRow(Icons.Default.AddToHomeScreen, "Add to Home Page") {
                         onPlaceOnHome(app)
                         selectedAppForSheet = null
                     }
@@ -454,6 +502,13 @@ fun AppDrawerScreen(
                 SheetActionRow(Icons.Default.AutoAwesome, "Create AI Icon for ${app.label}") {
                     selectedAppForSheet = null
                     onCreateAiIconForApp(app)
+                }
+                SheetActionRow(
+                    if (app.isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                    if (app.isLocked) "Unlock App (Remove Biometric)" else "Lock App with Biometric / PIN"
+                ) {
+                    viewModel.toggleLockApp(app.packageName)
+                    selectedAppForSheet = null
                 }
                 SheetActionRow(
                     if (app.isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
@@ -488,14 +543,29 @@ private fun DrawerAppCell(
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        AppIconTile(
-            app = app,
-            shapeType = drawerConfig.iconShape,
-            packStyle = drawerConfig.iconPackStyle,
-            size = drawerConfig.iconSizeDp.dp,
-            loadSystemIcon = { viewModel.loadAppIcon(it) },
-            loadCustomFile = { viewModel.loadCustomIconFile(it) }
-        )
+        Box(contentAlignment = Alignment.TopEnd) {
+            AppIconTile(
+                app = app,
+                shapeType = drawerConfig.iconShape,
+                packStyle = drawerConfig.iconPackStyle,
+                size = drawerConfig.iconSizeDp.dp,
+                uniformBacking = drawerConfig.uniformIconBacking,
+                uniformBgHex = drawerConfig.uniformIconBgHex,
+                loadSystemIcon = { viewModel.loadAppIcon(it) },
+                loadCustomFile = { viewModel.loadCustomIconFile(it) }
+            )
+            if (app.isLocked) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Lock, contentDescription = "Locked", tint = Color.White, modifier = Modifier.size(10.dp))
+                }
+            }
+        }
         if (drawerConfig.showLabels) {
             Spacer(Modifier.height(6.dp))
             Text(

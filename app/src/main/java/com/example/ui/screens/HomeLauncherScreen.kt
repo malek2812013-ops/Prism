@@ -1,7 +1,14 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -9,6 +16,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,10 +40,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -43,8 +55,13 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Splitscreen
@@ -70,13 +87,16 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -91,10 +111,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.HomeAppWidgetManager
 import com.example.data.HonorCompatHelper
 import com.example.models.DockStyle
 import com.example.models.EdgeHandleSide
@@ -108,6 +130,7 @@ import com.example.models.InstalledApp
 import com.example.models.InteractiveWidgetsConfig
 import com.example.models.LauncherFolder
 import com.example.models.MoodTheme
+import com.example.models.SearchBarPosition
 import com.example.models.WallpaperPreset
 import com.example.ui.PrismLockViewModel
 import com.example.ui.components.AppIconTile
@@ -119,15 +142,16 @@ import com.example.ui.components.FolderOverlay
 import com.example.ui.components.FolderPageIcon
 import com.example.ui.components.GlassChip
 import com.example.ui.components.HabitCounterWidget
+import com.example.ui.components.HomeParticlesCanvas
+import com.example.ui.components.HomeSearchPill
 import com.example.ui.components.InteractiveCompanionWidget
 import com.example.ui.components.StableOutlinedTextField
 import com.example.ui.components.StyledClockDisplay
+import com.example.ui.components.UniversalSearchSheet
 import com.example.ui.theme.LocalMoodTheme
+import kotlinx.coroutines.launch
 
-private const val HOME_ROWS = 6
-private const val HOME_COLS = 4
-
-private data class SlotTarget(val row: Int, val col: Int, val isDock: Boolean)
+private data class SlotTarget(val row: Int, val col: Int, val isDock: Boolean, val page: Int = 0)
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -142,10 +166,12 @@ fun HomeLauncherScreen(
     onOpenHomeUp: () -> Unit,
     onOpenMultiStar: () -> Unit,
     onOpenHonorGuard: () -> Unit,
+    onOpenThemePark: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val mood = LocalMoodTheme.current
+    val scope = rememberCoroutineScope()
     val homeItems by viewModel.homeItems.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     val allApps by viewModel.installedApps.collectAsStateWithLifecycle()
@@ -168,12 +194,77 @@ fun HomeLauncherScreen(
 
     val homeRows = homeUp.homeRows.coerceIn(4, 7)
     val homeCols = homeUp.homeCols.coerceIn(3, 6)
+    val homePageCount = homeUp.homePageCount.coerceIn(1, 6)
+    val useLoopPages = homeUp.loopPagesEnabled && homePageCount > 1
+    val virtualPageCount = if (useLoopPages) 6000 else homePageCount
+    val initialVirtualPage = if (useLoopPages) (virtualPageCount / 2) - ((virtualPageCount / 2) % homePageCount) else 0
+    val pagerState = rememberPagerState(initialPage = initialVirtualPage, pageCount = { virtualPageCount })
+    val activeHomePage = if (useLoopPages) pagerState.currentPage % homePageCount else pagerState.currentPage.coerceIn(0, homePageCount - 1)
+    val parallaxMult = if (homeUp.homeParallaxEnabled) homeUp.homeParallaxStrength.coerceIn(0f, 1.8f) else 0f
 
     var editMode by remember { mutableStateOf(false) }
     var targetSlotToAdd by remember { mutableStateOf<SlotTarget?>(null) }
+    var stackTargetItem by remember { mutableStateOf<HomeSlotItem?>(null) }
     var openFolder by remember { mutableStateOf<LauncherFolder?>(null) }
     var editingFolder by remember { mutableStateOf<LauncherFolder?>(null) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showSearchSheet by remember { mutableStateOf(false) }
+
+    // Pending Android AppWidget pick/bind state
+    var pendingWidgetId by remember { mutableIntStateOf(-1) }
+    var pendingWidgetSlot by remember { mutableStateOf<SlotTarget?>(null) }
+
+    val bindWidgetLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val slot = pendingWidgetSlot
+        val widgetId = pendingWidgetId
+        if (res.resultCode == Activity.RESULT_OK && widgetId > 0 && slot != null) {
+            viewModel.placeSystemWidgetAt(slot.row, slot.col, slot.page, widgetId, homeCols, 2)
+        } else if (widgetId > 0) {
+            HomeAppWidgetManager.deleteWidgetId(context, widgetId)
+        }
+        pendingWidgetId = -1
+        pendingWidgetSlot = null
+    }
+
+    val pickWidgetLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val data = res.data
+        val slot = pendingWidgetSlot
+        val widgetId = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId) ?: pendingWidgetId
+        if (res.resultCode == Activity.RESULT_OK && widgetId > 0 && slot != null) {
+            val mgr = HomeAppWidgetManager.getManager(context)
+            val info = mgr.getAppWidgetInfo(widgetId)
+            if (info != null) {
+                viewModel.placeSystemWidgetAt(slot.row, slot.col, slot.page, widgetId, homeCols, 2)
+                pendingWidgetId = -1
+                pendingWidgetSlot = null
+            } else {
+                val component = data?.component
+                if (component != null) {
+                    val bindIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, component)
+                    }
+                    bindWidgetLauncher.launch(bindIntent)
+                } else {
+                    HomeAppWidgetManager.deleteWidgetId(context, widgetId)
+                    pendingWidgetId = -1
+                    pendingWidgetSlot = null
+                }
+            }
+        } else {
+            if (widgetId > 0) HomeAppWidgetManager.deleteWidgetId(context, widgetId)
+            pendingWidgetId = -1
+            pendingWidgetSlot = null
+        }
+    }
+
+    // Reactive particle touch burst state
+    var touchPoint by remember { mutableStateOf<Offset?>(null) }
+    val touchPulse = remember { Animatable(0f) }
 
     var swipeDragSum by remember { mutableFloatStateOf(0f) }
 
@@ -214,6 +305,16 @@ fun HomeLauncherScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    touchPoint = down.position
+                    scope.launch {
+                        touchPulse.snapTo(1f)
+                        touchPulse.animateTo(0f, tween(650))
+                    }
+                }
+            }
             .pointerInput(editMode, homeUp.swipeDownAction, homeUp.hapticFeedback) {
                 if (!editMode) {
                     detectVerticalDragGestures(
@@ -272,8 +373,8 @@ fun HomeLauncherScreen(
                     .graphicsLayer {
                         scaleX = 1.07f
                         scaleY = 1.07f
-                        translationX = -tilt.tiltX * 12.dp.toPx()
-                        translationY = -tilt.tiltY * 12.dp.toPx()
+                        translationX = -tilt.tiltX * 12.dp.toPx() * parallaxMult
+                        translationY = -tilt.tiltY * 12.dp.toPx() * parallaxMult
                     }
             )
 
@@ -292,6 +393,17 @@ fun HomeLauncherScreen(
                     )
             )
         }
+
+        // Touch-, tilt- & swipe-reactive floating particles layer (60/120 FPS Canvas)
+        HomeParticlesCanvas(
+            effect = homeUp.homeParticleEffect,
+            pageScrollOffset = pagerState.currentPageOffsetFraction,
+            touchPoint = touchPoint,
+            touchPulse = touchPulse.value,
+            tiltX = tilt.tiltX * parallaxMult,
+            tiltY = tilt.tiltY * parallaxMult,
+            modifier = Modifier.fillMaxSize()
+        )
 
         Column(
             modifier = Modifier
@@ -345,141 +457,267 @@ fun HomeLauncherScreen(
                 }
             }
 
-            // EMPTY-BY-DEFAULT CUSTOMIZABLE 2D HOME PAGE GRID (supports resizable widgets across cols AND rows!)
-            val pageItems = remember(homeItems) { homeItems.filter { !it.isDock } }
-            val occupiedCells = remember(pageItems, homeRows, homeCols) {
-                buildSet {
-                    pageItems.forEach { item ->
-                        for (r in item.row until (item.row + item.spanRows).coerceAtMost(homeRows)) {
-                            for (c in item.col until (item.col + item.spanCols).coerceAtMost(homeCols)) {
-                                add(r to c)
+            if (homeUp.searchBarPosition == SearchBarPosition.TOP) {
+                Spacer(Modifier.height(6.dp))
+                HomeSearchPill(
+                    engine = homeUp.searchEngine,
+                    isPaperInk = isPaperInk,
+                    onClick = { showSearchSheet = true },
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+
+            // Multi-Page LOOPING 2D Home Grid (supports Sub-Grid offsets & One UI Widget Stacking!)
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp)
+                    .graphicsLayer {
+                        if (parallaxMult > 0.05f) {
+                            translationX = tilt.tiltX * 5.dp.toPx() * parallaxMult
+                            translationY = tilt.tiltY * 4.dp.toPx() * parallaxMult
+                        }
+                    }
+                    .testTag("home_6x4_grid")
+            ) { virtualPage ->
+                val pageIndex = if (useLoopPages) virtualPage % homePageCount else virtualPage
+                val pageItems = remember(homeItems, pageIndex) {
+                    homeItems.filter { !it.isDock && it.page.coerceIn(0, (homePageCount - 1).coerceAtLeast(0)) == pageIndex }
+                }
+                val itemGroups = remember(pageItems) {
+                    pageItems.groupBy { item ->
+                        item.stackGroupId ?: "slot_${item.row}_${item.col}_${item.id}"
+                    }.values.toList()
+                }
+                val occupiedCells = remember(itemGroups, homeRows, homeCols) {
+                    buildSet {
+                        itemGroups.forEach { group ->
+                            val anchor = group.first()
+                            for (r in anchor.row until (anchor.row + anchor.spanRows).coerceAtMost(homeRows)) {
+                                for (c in anchor.col until (anchor.col + anchor.spanCols).coerceAtMost(homeCols)) {
+                                    add(r to c)
+                                }
                             }
                         }
+                    }
+                }
+
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val cellW = maxWidth / homeCols
+                    val cellH = maxHeight / homeRows
+
+                    // Empty slots layer
+                    for (r in 0 until homeRows) {
+                        for (c in 0 until homeCols) {
+                            if ((r to c) !in occupiedCells) {
+                                val slotRow = r
+                                val slotCol = c
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = cellW * c, y = cellH * r)
+                                        .size(width = cellW, height = cellH)
+                                        .padding(4.dp)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .then(
+                                            if (editMode) {
+                                                Modifier
+                                                    .background(homeInk.copy(alpha = 0.08f))
+                                                    .clickable { targetSlotToAdd = SlotTarget(slotRow, slotCol, isDock = false, page = pageIndex) }
+                                            } else {
+                                                Modifier.combinedClickable(
+                                                    onClick = {},
+                                                    onDoubleClick = { performGestureAction(homeUp.doubleTapAction) },
+                                                    onLongClick = { targetSlotToAdd = SlotTarget(slotRow, slotCol, isDock = false, page = pageIndex) }
+                                                )
+                                            }
+                                        )
+                                        .testTag("home_slot_${pageIndex}_${r}_${c}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (editMode) {
+                                        Icon(
+                                            Icons.Default.Add,
+                                            contentDescription = "Add item at row ${r + 1}, col ${c + 1}",
+                                            tint = homeInk.copy(alpha = 0.55f),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Placed items, Sub-Grid offsets & Stacked Widget Pagers
+                    itemGroups.forEach { group ->
+                        val anchor = group.first()
+                        val safeRow = anchor.row.coerceIn(0, (homeRows - 1).coerceAtLeast(0))
+                        val safeCol = anchor.col.coerceIn(0, (homeCols - 1).coerceAtLeast(0))
+                        val safeSpanCols = anchor.spanCols.coerceIn(1, homeCols - safeCol)
+                        val safeSpanRows = anchor.spanRows.coerceIn(1, homeRows - safeRow)
+                        val subX = if (homeUp.subGridEnabled) anchor.offsetXFrac else 0f
+                        val subY = if (homeUp.subGridEnabled) anchor.offsetYFrac else 0f
+
+                        Box(
+                            modifier = Modifier
+                                .offset(x = cellW * (safeCol + subX), y = cellH * (safeRow + subY))
+                                .size(width = cellW * safeSpanCols, height = cellH * safeSpanRows)
+                                .padding(4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (group.size > 1) {
+                                val stackPagerState = rememberPagerState(pageCount = { group.size })
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    HorizontalPager(state = stackPagerState, modifier = Modifier.fillMaxSize()) { sIdx ->
+                                        val stackedItem = group[sIdx]
+                                        PlacedHomeItemView(
+                                            item = stackedItem,
+                                            appMap = appMap,
+                                            folderMap = folderMap,
+                                            drawerConfig = drawerConfig,
+                                            widgetBgConfig = widgetBgConfig,
+                                            clockConfig = clockConfig,
+                                            companionConfig = companionConfig,
+                                            interactiveWidgets = interactiveWidgets,
+                                            lockConfig = lockConfig,
+                                            glyphs = glyphs,
+                                            suggestedApps = suggestedApps,
+                                            splitPairs = splitPairs,
+                                            allApps = allApps,
+                                            tilt = tilt,
+                                            editMode = editMode,
+                                            homeRows = homeRows,
+                                            homeCols = homeCols,
+                                            homeIconSizeDp = homeUp.homeIconSizeDp,
+                                            subGridEnabled = homeUp.subGridEnabled,
+                                            labelColor = homeInk,
+                                            viewModel = viewModel,
+                                            onOpenFolder = { f -> if (editMode) editingFolder = f else openFolder = f },
+                                            onOpenLockStudio = onOpenLockStudio,
+                                            onOpenStudioHub = onOpenStudioHub,
+                                            onOpenClockCreator = onOpenClockCreator,
+                                            onOpenWidgetCustomizer = onOpenWidgetCustomizer,
+                                            onOpenCompanionStudio = onOpenCompanionStudio,
+                                            onOpenMultiStar = onOpenMultiStar,
+                                            onEnterEditMode = { editMode = true },
+                                            onResize = { newCols, newRows ->
+                                                group.forEach { viewModel.resizeHomeItem(it, newCols, newRows) }
+                                            },
+                                            onNudge = { dx, dy ->
+                                                group.forEach { viewModel.nudgeHomeItemSubGrid(it, it.offsetXFrac + dx, it.offsetYFrac + dy) }
+                                            },
+                                            onAddStack = { stackTargetItem = anchor },
+                                            onRemove = {
+                                                viewModel.removeHomeItem(stackedItem.id)
+                                            }
+                                        )
+                                    }
+                                    // Stack page indicator dots
+                                    Row(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(bottom = if (editMode) 36.dp else 4.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(Color.Black.copy(alpha = 0.35f))
+                                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        repeat(group.size) { d ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(if (stackPagerState.currentPage == d) 7.dp else 5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (stackPagerState.currentPage == d) mood.primary else Color.White.copy(alpha = 0.55f))
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                PlacedHomeItemView(
+                                    item = anchor,
+                                    appMap = appMap,
+                                    folderMap = folderMap,
+                                    drawerConfig = drawerConfig,
+                                    widgetBgConfig = widgetBgConfig,
+                                    clockConfig = clockConfig,
+                                    companionConfig = companionConfig,
+                                    interactiveWidgets = interactiveWidgets,
+                                    lockConfig = lockConfig,
+                                    glyphs = glyphs,
+                                    suggestedApps = suggestedApps,
+                                    splitPairs = splitPairs,
+                                    allApps = allApps,
+                                    tilt = tilt,
+                                    editMode = editMode,
+                                    homeRows = homeRows,
+                                    homeCols = homeCols,
+                                    homeIconSizeDp = homeUp.homeIconSizeDp,
+                                    subGridEnabled = homeUp.subGridEnabled,
+                                    labelColor = homeInk,
+                                    viewModel = viewModel,
+                                    onOpenFolder = { f ->
+                                        if (editMode) editingFolder = f else openFolder = f
+                                    },
+                                    onOpenLockStudio = onOpenLockStudio,
+                                    onOpenStudioHub = onOpenStudioHub,
+                                    onOpenClockCreator = onOpenClockCreator,
+                                    onOpenWidgetCustomizer = onOpenWidgetCustomizer,
+                                    onOpenCompanionStudio = onOpenCompanionStudio,
+                                    onOpenMultiStar = onOpenMultiStar,
+                                    onEnterEditMode = { editMode = true },
+                                    onResize = { newCols, newRows ->
+                                        viewModel.resizeHomeItem(anchor, newCols, newRows)
+                                    },
+                                    onNudge = { dx, dy ->
+                                        viewModel.nudgeHomeItemSubGrid(anchor, anchor.offsetXFrac + dx, anchor.offsetYFrac + dy)
+                                    },
+                                    onAddStack = { stackTargetItem = anchor },
+                                    onRemove = {
+                                        if (anchor.itemType == HomeItemType.FOLDER && anchor.folderId != null) {
+                                            viewModel.deleteFolder(anchor.folderId)
+                                        } else {
+                                            viewModel.removeHomeItem(anchor.id)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Subtle first-run hint only when current page is completely empty & not in edit mode
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = pageItems.isEmpty() && !editMode,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.align(Alignment.Center)
+                    ) {
+                        Text(
+                            text = "Long-press anywhere to add apps, folders or widgets\nSwipe up for App Drawer · Swipe sides for pages",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = homeInk.copy(alpha = 0.50f),
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }
 
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp)
-                    .testTag("home_6x4_grid")
-            ) {
-                val cellW = maxWidth / homeCols
-                val cellH = maxHeight / homeRows
-
-                // Empty slots layer
-                for (r in 0 until homeRows) {
-                    for (c in 0 until homeCols) {
-                        if ((r to c) !in occupiedCells) {
-                            val slotRow = r
-                            val slotCol = c
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = cellW * c, y = cellH * r)
-                                    .size(width = cellW, height = cellH)
-                                    .padding(4.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .then(
-                                        if (editMode) {
-                                            Modifier
-                                                .background(homeInk.copy(alpha = 0.08f))
-                                                .clickable { targetSlotToAdd = SlotTarget(slotRow, slotCol, isDock = false) }
-                                        } else {
-                                            Modifier.combinedClickable(
-                                                onClick = {},
-                                                onDoubleClick = { performGestureAction(homeUp.doubleTapAction) },
-                                                onLongClick = { targetSlotToAdd = SlotTarget(slotRow, slotCol, isDock = false) }
-                                            )
-                                        }
-                                    )
-                                    .testTag("home_slot_${r}_${c}"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (editMode) {
-                                    Icon(
-                                        Icons.Default.Add,
-                                        contentDescription = "Add item at row ${r + 1}, col ${c + 1}",
-                                        tint = homeInk.copy(alpha = 0.55f),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Placed items & 2D resizable widgets layer
-                pageItems.forEach { placed ->
-                    val safeRow = placed.row.coerceIn(0, (homeRows - 1).coerceAtLeast(0))
-                    val safeCol = placed.col.coerceIn(0, (homeCols - 1).coerceAtLeast(0))
-                    val safeSpanCols = placed.spanCols.coerceIn(1, homeCols - safeCol)
-                    val safeSpanRows = placed.spanRows.coerceIn(1, homeRows - safeRow)
-                    Box(
-                        modifier = Modifier
-                            .offset(x = cellW * safeCol, y = cellH * safeRow)
-                            .size(width = cellW * safeSpanCols, height = cellH * safeSpanRows)
-                            .padding(4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        PlacedHomeItemView(
-                            item = placed,
-                            appMap = appMap,
-                            folderMap = folderMap,
-                            drawerConfig = drawerConfig,
-                            widgetBgConfig = widgetBgConfig,
-                            clockConfig = clockConfig,
-                            companionConfig = companionConfig,
-                            interactiveWidgets = interactiveWidgets,
-                            lockConfig = lockConfig,
-                            glyphs = glyphs,
-                            suggestedApps = suggestedApps,
-                            splitPairs = splitPairs,
-                            allApps = allApps,
-                            tilt = tilt,
-                            editMode = editMode,
-                            homeRows = homeRows,
-                            homeCols = homeCols,
-                            labelColor = homeInk,
-                            viewModel = viewModel,
-                            onOpenFolder = { f ->
-                                if (editMode) editingFolder = f else openFolder = f
-                            },
-                            onOpenLockStudio = onOpenLockStudio,
-                            onOpenStudioHub = onOpenStudioHub,
-                            onOpenClockCreator = onOpenClockCreator,
-                            onOpenWidgetCustomizer = onOpenWidgetCustomizer,
-                            onOpenCompanionStudio = onOpenCompanionStudio,
-                            onOpenMultiStar = onOpenMultiStar,
-                            onEnterEditMode = { editMode = true },
-                            onResize = { newCols, newRows ->
-                                viewModel.resizeHomeItem(placed, newCols, newRows)
-                            },
-                            onRemove = {
-                                if (placed.itemType == HomeItemType.FOLDER && placed.folderId != null) {
-                                    viewModel.deleteFolder(placed.folderId)
-                                } else {
-                                    viewModel.removeHomeItem(placed.id)
-                                }
-                            }
+            // Home page dots indicator (when multiple pages enabled)
+            if (homePageCount > 1) {
+                Row(
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(homePageCount) { idx ->
+                        val active = idx == activeHomePage
+                        Box(
+                            modifier = Modifier
+                                .size(width = if (active) 18.dp else 6.dp, height = 6.dp)
+                                .clip(CircleShape)
+                                .background(if (active) mood.primary else homeInk.copy(alpha = 0.36f))
                         )
                     }
-                }
-
-                // Subtle first-run hint only when page is completely empty & not in edit mode
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = pageItems.isEmpty() && !editMode,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier.align(Alignment.Center)
-                ) {
-                    Text(
-                        text = "Long-press anywhere to add apps, folders or widgets\nSwipe up for App Drawer",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = homeInk.copy(alpha = 0.50f),
-                        textAlign = TextAlign.Center
-                    )
                 }
             }
 
@@ -488,7 +726,7 @@ fun HomeLauncherScreen(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .clickable { onSwipeUpOpenDrawer() }
-                    .padding(vertical = 4.dp, horizontal = 24.dp)
+                    .padding(vertical = 2.dp, horizontal = 24.dp)
                     .testTag("swipe_up_drawer_handle"),
                 contentAlignment = Alignment.Center
             ) {
@@ -496,8 +734,18 @@ fun HomeLauncherScreen(
                     Icons.Default.KeyboardArrowUp,
                     contentDescription = "Swipe up for App Drawer",
                     tint = homeInk.copy(alpha = 0.65f),
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
+            }
+
+            if (homeUp.searchBarPosition == SearchBarPosition.ABOVE_DOCK) {
+                HomeSearchPill(
+                    engine = homeUp.searchEngine,
+                    isPaperInk = isPaperInk,
+                    onClick = { showSearchSheet = true },
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                )
+                Spacer(Modifier.height(4.dp))
             }
 
             // EMPTY-BY-DEFAULT BOTTOM DOCK BAR (3-5 customizable slots & Good Lock styles)
@@ -571,6 +819,8 @@ fun HomeLauncherScreen(
                                     isDockItem = true,
                                     homeRows = homeRows,
                                     homeCols = homeCols,
+                                    homeIconSizeDp = homeUp.homeIconSizeDp,
+                                    subGridEnabled = false,
                                     labelColor = homeInk,
                                     viewModel = viewModel,
                                     onOpenFolder = { f -> if (editMode) editingFolder = f else openFolder = f },
@@ -582,6 +832,8 @@ fun HomeLauncherScreen(
                                     onOpenMultiStar = onOpenMultiStar,
                                     onEnterEditMode = { editMode = true },
                                     onResize = { _, _ -> },
+                                    onNudge = { _, _ -> },
+                                    onAddStack = {},
                                     onRemove = {
                                         if (placed.itemType == HomeItemType.FOLDER && placed.folderId != null) {
                                             viewModel.deleteFolder(placed.folderId)
@@ -596,6 +848,16 @@ fun HomeLauncherScreen(
                         }
                     }
                 }
+            }
+
+            if (homeUp.searchBarPosition == SearchBarPosition.BOTTOM_DOCK) {
+                Spacer(Modifier.height(6.dp))
+                HomeSearchPill(
+                    engine = homeUp.searchEngine,
+                    isPaperInk = isPaperInk,
+                    onClick = { showSearchSheet = true },
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
             }
         }
 
@@ -632,13 +894,15 @@ fun HomeLauncherScreen(
             }
         }
 
-        // Full-screen animated Folder Overlay (Grid / Ring / Half Ring!)
+        // Full-screen / Pop-up animated Folder Overlay (Grid / Ring / Half Ring!)
         openFolder?.let { folder ->
             val fresh = folderMap[folder.id] ?: folder
             FolderOverlay(
                 folder = fresh,
                 allApps = allApps,
                 packStyle = drawerConfig.iconPackStyle,
+                uniformBacking = drawerConfig.uniformIconBacking,
+                uniformBgHex = drawerConfig.uniformIconBgHex,
                 viewModel = viewModel,
                 onDismiss = { openFolder = null },
                 onCustomize = {
@@ -649,7 +913,49 @@ fun HomeLauncherScreen(
         }
     }
 
-    // Add Item to 6x4 Slot or Dock Sheet
+    // Universal Search Sheet (Multi-Engine + Local Apps + Opt-in Contacts)
+    if (showSearchSheet) {
+        UniversalSearchSheet(
+            allApps = allApps,
+            drawerConfig = drawerConfig,
+            engine = homeUp.searchEngine,
+            contactsEnabled = homeUp.contactsSearchEnabled,
+            viewModel = viewModel,
+            onEngineSelected = { eng -> viewModel.updateHomeUpConfig { it.copy(searchEngine = eng) } },
+            onContactsToggle = { on -> viewModel.updateHomeUpConfig { it.copy(contactsSearchEnabled = on) } },
+            onLaunchApp = { app -> viewModel.launchAppWithLockCheck(context, app) },
+            onDismiss = { showSearchSheet = false }
+        )
+    }
+
+    // Widget Stack Picker Sheet
+    stackTargetItem?.let { anchor ->
+        ModalBottomSheet(onDismissRequest = { stackTargetItem = null }, containerColor = mood.surface) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Add Widget to Stack", style = MaterialTheme.typography.headlineSmall, color = mood.onSurface)
+                Text("Swipe left or right on the widget slot to flip between stacked cards.", style = MaterialTheme.typography.bodySmall, color = mood.onSurfaceMuted)
+                listOf(
+                    Triple(HomeItemType.WIDGET_CLOCK, "Custom Clock Widget", Icons.Default.Schedule),
+                    Triple(HomeItemType.WIDGET_COMPANION, "Interactive Companion", Icons.Default.Face),
+                    Triple(HomeItemType.WIDGET_BATTERY_ORB, "Battery Fluid Orb", Icons.Default.BatteryChargingFull),
+                    Triple(HomeItemType.WIDGET_FOCUS_TIMER, "Focus Timer Ring", Icons.Default.Timer),
+                    Triple(HomeItemType.WIDGET_HABIT_COUNTER, "Habit Counter", Icons.Default.CheckCircle),
+                    Triple(HomeItemType.WIDGET_SUGGESTED, "Smart Suggested Apps", Icons.Default.Widgets),
+                    Triple(HomeItemType.WIDGET_SPLIT_PAIRS, "Honor Split Pairs Bar", Icons.Default.Splitscreen),
+                ).forEach { (wType, title, ic) ->
+                    WidgetChoiceRow(title, "Stack with current slot", ic) {
+                        viewModel.addWidgetToStack(anchor, wType)
+                        stackTargetItem = null
+                    }
+                }
+            }
+        }
+    }
+
+    // Add Item to Home Slot or Dock Sheet
     targetSlotToAdd?.let { slot ->
         AddToSlotSheet(
             slot = slot,
@@ -657,11 +963,13 @@ fun HomeLauncherScreen(
             defaultFolderLayout = homeUp.defaultFolderLayout,
             homeCols = homeCols,
             packStyle = drawerConfig.iconPackStyle,
+            uniformBacking = drawerConfig.uniformIconBacking,
+            uniformBgHex = drawerConfig.uniformIconBgHex,
             clockDepthBehindSubject = clockConfig.depthBehindSubject,
             viewModel = viewModel,
             onDismiss = { targetSlotToAdd = null },
             onPickApp = { app ->
-                viewModel.placeAppAt(slot.row, slot.col, slot.isDock, app.packageName)
+                viewModel.placeAppAt(slot.row, slot.col, slot.isDock, app.packageName, page = slot.page)
                 targetSlotToAdd = null
             },
             onCreateFolder = { name, layout, pageStyle, appsPicked ->
@@ -672,13 +980,27 @@ fun HomeLauncherScreen(
                     name = name,
                     openLayout = layout,
                     pageStyle = pageStyle,
-                    appPackages = appsPicked
+                    appPackages = appsPicked,
+                    page = slot.page
                 )
                 targetSlotToAdd = null
             },
             onPickWidget = { type, spanCols, spanRows ->
-                viewModel.placeWidgetAt(slot.row, slot.col, type, spanCols, spanRows)
+                viewModel.placeWidgetAt(slot.row, slot.col, type, spanCols, spanRows, page = slot.page)
                 targetSlotToAdd = null
+            },
+            onPickSystemWidget = {
+                val (allocId, pickIntent) = HomeAppWidgetManager.createPickIntent(context)
+                pendingWidgetId = allocId
+                pendingWidgetSlot = slot
+                targetSlotToAdd = null
+                runCatching { pickWidgetLauncher.launch(pickIntent) }
+                    .onFailure {
+                        HomeAppWidgetManager.deleteWidgetId(context, allocId)
+                        pendingWidgetId = -1
+                        pendingWidgetSlot = null
+                        viewModel.showMessage("System widget picker unavailable on this device.")
+                    }
             }
         )
     }
@@ -691,6 +1013,8 @@ fun HomeLauncherScreen(
             allApps = allApps,
             viewModel = viewModel,
             packStyle = drawerConfig.iconPackStyle,
+            uniformBacking = drawerConfig.uniformIconBacking,
+            uniformBgHex = drawerConfig.uniformIconBgHex,
             onDismiss = { editingFolder = null },
             onSave = { updated ->
                 viewModel.updateFolder(updated)
@@ -741,12 +1065,20 @@ fun HomeLauncherScreen(
                         Text("Home Up")
                     }
                     OutlinedButton(
+                        onClick = { showSettingsSheet = false; onOpenThemePark() },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Themes")
+                    }
+                    OutlinedButton(
                         onClick = { showSettingsSheet = false; onOpenHonorGuard() },
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("MagicOS")
+                        Text("Guard")
                     }
                 }
                 Text("Dock Slots (${drawerConfig.dockColumns})", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
@@ -813,7 +1145,8 @@ private fun HomeItemType.isWidget(): Boolean = when (this) {
     HomeItemType.WIDGET_SPLIT_PAIRS,
     HomeItemType.WIDGET_BATTERY_ORB,
     HomeItemType.WIDGET_FOCUS_TIMER,
-    HomeItemType.WIDGET_HABIT_COUNTER -> true
+    HomeItemType.WIDGET_HABIT_COUNTER,
+    HomeItemType.WIDGET_SYSTEM -> true
     else -> false
 }
 
@@ -838,6 +1171,8 @@ private fun PlacedHomeItemView(
     isDockItem: Boolean = false,
     homeRows: Int,
     homeCols: Int,
+    homeIconSizeDp: Float,
+    subGridEnabled: Boolean,
     labelColor: Color,
     viewModel: PrismLockViewModel,
     onOpenFolder: (LauncherFolder) -> Unit,
@@ -849,9 +1184,13 @@ private fun PlacedHomeItemView(
     onOpenMultiStar: () -> Unit,
     onEnterEditMode: () -> Unit,
     onResize: (Int, Int) -> Unit,
+    onNudge: (Float, Float) -> Unit,
+    onAddStack: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val mood = LocalMoodTheme.current
+    val context = LocalContext.current
+    val iconSize = if (isDockItem) homeIconSizeDp.coerceIn(38f, 52f).dp else homeIconSizeDp.coerceIn(36f, 68f).dp
     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
         when (item.itemType) {
             HomeItemType.APP -> {
@@ -861,19 +1200,31 @@ private fun PlacedHomeItemView(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
                         .combinedClickable(
-                            onClick = { if (!editMode) viewModel.launchApp(app) },
+                            onClick = { if (!editMode) viewModel.launchAppWithLockCheck(context, app) },
                             onLongClick = onEnterEditMode
                         )
                         .padding(4.dp)
                 ) {
-                    AppIconTile(
-                        app = app,
-                        shapeType = drawerConfig.iconShape,
-                        packStyle = drawerConfig.iconPackStyle,
-                        size = if (isDockItem) 48.dp else 52.dp,
-                        loadSystemIcon = { viewModel.loadAppIcon(it) },
-                        loadCustomFile = { viewModel.loadCustomIconFile(it) }
-                    )
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        AppIconTile(
+                            app = app,
+                            shapeType = drawerConfig.iconShape,
+                            packStyle = drawerConfig.iconPackStyle,
+                            size = iconSize,
+                            uniformBacking = drawerConfig.uniformIconBacking,
+                            uniformBgHex = drawerConfig.uniformIconBgHex,
+                            loadSystemIcon = { viewModel.loadAppIcon(it) },
+                            loadCustomFile = { viewModel.loadCustomIconFile(it) }
+                        )
+                        if (app.isLocked) {
+                            Box(
+                                modifier = Modifier.size(15.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Lock, contentDescription = "Locked", tint = Color.White, modifier = Modifier.size(9.dp))
+                            }
+                        }
+                    }
                     if (!isDockItem && drawerConfig.showLabels) {
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -889,12 +1240,34 @@ private fun PlacedHomeItemView(
 
             HomeItemType.FOLDER -> {
                 val folder = item.folderId?.let { folderMap[it] } ?: return
+                val tapAsApp = folder.tapAsAppPackage?.let { appMap[it] }
+                var folderDrag by remember { mutableFloatStateOf(0f) }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
+                        .pointerInput(folder.id, tapAsApp, editMode) {
+                            if (tapAsApp != null && !editMode) {
+                                detectVerticalDragGestures(
+                                    onDragStart = { folderDrag = 0f },
+                                    onVerticalDrag = { _, dy ->
+                                        folderDrag += dy
+                                        if (folderDrag < -36f || folderDrag > 36f) {
+                                            folderDrag = 0f
+                                            onOpenFolder(folder)
+                                        }
+                                    }
+                                )
+                            }
+                        }
                         .combinedClickable(
-                            onClick = { onOpenFolder(folder) },
+                            onClick = {
+                                if (!editMode && tapAsApp != null) {
+                                    viewModel.launchAppWithLockCheck(context, tapAsApp)
+                                } else {
+                                    onOpenFolder(folder)
+                                }
+                            },
                             onLongClick = onEnterEditMode
                         )
                         .padding(4.dp)
@@ -904,7 +1277,9 @@ private fun PlacedHomeItemView(
                         folder = folder,
                         allApps = allApps,
                         packStyle = drawerConfig.iconPackStyle,
-                        size = if (isDockItem) 48.dp else 54.dp,
+                        uniformBacking = drawerConfig.uniformIconBacking,
+                        uniformBgHex = drawerConfig.uniformIconBgHex,
+                        size = iconSize + 2.dp,
                         viewModel = viewModel
                     )
                     if (!isDockItem && folder.showLabel) {
@@ -964,12 +1339,14 @@ private fun PlacedHomeItemView(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         suggestedApps.take(4).forEach { app ->
-                            Box(modifier = Modifier.clickable { viewModel.launchApp(app) }) {
+                            Box(modifier = Modifier.clickable { viewModel.launchAppWithLockCheck(context, app) }) {
                                 AppIconTile(
                                     app = app,
                                     shapeType = drawerConfig.iconShape,
                                     packStyle = drawerConfig.iconPackStyle,
                                     size = 44.dp,
+                                    uniformBacking = drawerConfig.uniformIconBacking,
+                                    uniformBgHex = drawerConfig.uniformIconBgHex,
                                     loadSystemIcon = { viewModel.loadAppIcon(it) },
                                     loadCustomFile = { viewModel.loadCustomIconFile(it) }
                                 )
@@ -1045,6 +1422,45 @@ private fun PlacedHomeItemView(
                         onDecrement = { viewModel.updateInteractiveWidgetsConfig { it.copy(habitCount = (it.habitCount - 1).coerceAtLeast(0)) } },
                         onReset = { viewModel.updateInteractiveWidgetsConfig { it.copy(habitCount = 0) } }
                     )
+                }
+            }
+
+            HomeItemType.WIDGET_SYSTEM -> {
+                val info = remember(item.appWidgetId) {
+                    if (item.appWidgetId > 0) HomeAppWidgetManager.getManager(context).getAppWidgetInfo(item.appWidgetId) else null
+                }
+                if (info != null) {
+                    Box(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp))) {
+                        AndroidView(
+                            factory = { ctx ->
+                                runCatching {
+                                    HomeAppWidgetManager.getHost(ctx).createView(ctx, item.appWidgetId, info).apply {
+                                        setAppWidget(item.appWidgetId, info)
+                                    }
+                                }.getOrElse {
+                                    android.widget.TextView(ctx).apply {
+                                        text = "Widget unavailable"
+                                        gravity = android.view.Gravity.CENTER
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                } else {
+                    CustomizableWidgetCard(
+                        config = widgetBgConfig,
+                        modifier = Modifier.fillMaxSize().combinedClickable(onClick = {}, onLongClick = onEnterEditMode)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(12.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(Icons.Default.Android, contentDescription = null, tint = mood.onSurfaceMuted)
+                            Text("System Widget Unbound", style = MaterialTheme.typography.labelSmall, color = mood.onSurfaceMuted)
+                        }
+                    }
                 }
             }
 
@@ -1149,6 +1565,45 @@ private fun PlacedHomeItemView(
                             Text("H+", style = MaterialTheme.typography.labelSmall, color = mood.primary)
                         }
                     }
+                    if (item.itemType != HomeItemType.WIDGET_SYSTEM) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable { onAddStack() }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Layers, contentDescription = "Stack widget", tint = mood.primary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sub-Grid micro-nudge controls in Edit Mode (move icons/widgets smoothly between cells!)
+        if (editMode && !isDockItem && subGridEnabled) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = mood.surface.copy(alpha = 0.90f),
+                border = BorderStroke(1.dp, mood.secondary.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(2.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.minimumInteractiveComponentSize().clickable { onNudge(-0.25f, 0f) }.padding(2.dp)) {
+                        Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Nudge left", tint = mood.onSurface, modifier = Modifier.size(16.dp))
+                    }
+                    Box(modifier = Modifier.minimumInteractiveComponentSize().clickable { onNudge(0.25f, 0f) }.padding(2.dp)) {
+                        Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Nudge right", tint = mood.onSurface, modifier = Modifier.size(16.dp))
+                    }
+                    Box(modifier = Modifier.minimumInteractiveComponentSize().clickable { onNudge(0f, -0.25f) }.padding(2.dp)) {
+                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Nudge up", tint = mood.onSurface, modifier = Modifier.size(16.dp))
+                    }
+                    Box(modifier = Modifier.minimumInteractiveComponentSize().clickable { onNudge(0f, 0.25f) }.padding(2.dp)) {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Nudge down", tint = mood.onSurface, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
         }
@@ -1178,12 +1633,15 @@ private fun AddToSlotSheet(
     defaultFolderLayout: FolderOpenLayout,
     homeCols: Int,
     packStyle: IconPackStyle,
+    uniformBacking: Boolean,
+    uniformBgHex: Long,
     clockDepthBehindSubject: Boolean,
     viewModel: PrismLockViewModel,
     onDismiss: () -> Unit,
     onPickApp: (InstalledApp) -> Unit,
     onCreateFolder: (String, FolderOpenLayout, FolderPageStyle, List<String>) -> Unit,
     onPickWidget: (HomeItemType, Int, Int) -> Unit,
+    onPickSystemWidget: () -> Unit,
 ) {
     val mood = LocalMoodTheme.current
     var tab by remember { mutableStateOf(0) } // 0: App, 1: Folder, 2: Widget
@@ -1247,6 +1705,8 @@ private fun AddToSlotSheet(
                                     shapeType = com.example.models.IconShapeType.SQUIRCLE,
                                     packStyle = packStyle,
                                     size = 40.dp,
+                                    uniformBacking = uniformBacking,
+                                    uniformBgHex = uniformBgHex,
                                     loadSystemIcon = { viewModel.loadAppIcon(it) },
                                     loadCustomFile = { viewModel.loadCustomIconFile(it) }
                                 )
@@ -1313,6 +1773,8 @@ private fun AddToSlotSheet(
                                     shapeType = com.example.models.IconShapeType.SQUIRCLE,
                                     packStyle = packStyle,
                                     size = 38.dp,
+                                    uniformBacking = uniformBacking,
+                                    uniformBgHex = uniformBgHex,
                                     loadSystemIcon = { viewModel.loadAppIcon(it) },
                                     loadCustomFile = { viewModel.loadCustomIconFile(it) }
                                 )
@@ -1379,6 +1841,11 @@ private fun AddToSlotSheet(
                         item {
                             WidgetChoiceRow("Honor Split Pairs Bar", "One-tap adjacent multitasking", Icons.Default.Splitscreen) {
                                 onPickWidget(HomeItemType.WIDGET_SPLIT_PAIRS, homeCols, 1)
+                            }
+                        }
+                        item {
+                            WidgetChoiceRow("Android System Widget", "Add any real installed app widget via AppWidgetHost", Icons.Default.Android) {
+                                onPickSystemWidget()
                             }
                         }
                     }

@@ -56,6 +56,7 @@ import com.example.ui.theme.LocalMoodTheme
 enum class StudioDestination {
     AI_ICONS,
     MOOD_THEMES,
+    THEME_PARK,
     HANDWRITING_FONT,
     CLOCK_CREATOR,
     WIDGET_CUSTOMIZER,
@@ -129,6 +130,19 @@ fun StudioHubScreen(
                     accent = if (readyCount == 3) Color(0xFF34D399) else Color(0xFFF59E0B),
                     onClick = { onOpenDestination(StudioDestination.HONOR_GUARD) },
                     modifier = Modifier.testTag("studio_card_honor_guard")
+                )
+            }
+
+            // Theme Park (Monet, Themes, Uniform Icons, Particles & JSON Backup)
+            item {
+                StudioWideCard(
+                    title = "Theme Park & Backup",
+                    subtitle = "Auto Monet wallpaper colors, themes, icon backing, particles & JSON backup",
+                    badge = homeUp.homeThemePreset.displayName,
+                    icon = Icons.Default.Palette,
+                    accent = MaterialTheme.colorScheme.primary,
+                    onClick = { onOpenDestination(StudioDestination.THEME_PARK) },
+                    modifier = Modifier.testTag("studio_card_theme_park")
                 )
             }
 

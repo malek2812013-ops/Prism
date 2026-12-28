@@ -82,6 +82,8 @@ fun AppIconTile(
     loadSystemIcon: suspend (String) -> Bitmap?,
     loadCustomFile: suspend (String) -> Bitmap?,
     modifier: Modifier = Modifier,
+    uniformBacking: Boolean = false,
+    uniformBgHex: Long = 0xFF18233B,
 ) {
     val mood = LocalMoodTheme.current
     val shape = iconShapeFor(shapeType)
@@ -94,15 +96,15 @@ fun AppIconTile(
     }
     val activeBitmap = customBitmap ?: systemBitmap
 
-    val borderModifier = when (packStyle) {
-        IconPackStyle.NEON_RING -> Modifier.border(
+    val borderModifier = when {
+        packStyle == IconPackStyle.NEON_RING -> Modifier.border(
             width = 2.dp,
-            brush = Brush.linearGradient(listOf(mood.primary, mood.secondary)),
+            brush = Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)),
             shape = shape
         )
-        IconPackStyle.PRISM_TINT -> Modifier.border(
+        packStyle == IconPackStyle.PRISM_TINT || uniformBacking -> Modifier.border(
             width = 1.dp,
-            color = mood.primary.copy(alpha = 0.45f),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
             shape = shape
         )
         else -> Modifier
@@ -114,17 +116,20 @@ fun AppIconTile(
             ColorMatrix().apply { setToSaturation(0.08f) }
         )
         packStyle == IconPackStyle.PRISM_TINT -> ColorFilter.tint(
-            mood.primary.copy(alpha = 0.28f),
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
             blendMode = BlendMode.SrcAtop
         )
         else -> null
     }
 
-    val bgBrush = when (packStyle) {
-        IconPackStyle.SOFT_PASTEL -> Brush.linearGradient(
-            listOf(mood.primary.copy(alpha = 0.26f), mood.secondary.copy(alpha = 0.22f))
+    val bgBrush = when {
+        uniformBacking -> Brush.linearGradient(
+            listOf(Color(uniformBgHex), Color(uniformBgHex).copy(alpha = 0.86f))
         )
-        IconPackStyle.FROSTED_MONO -> Brush.linearGradient(
+        packStyle == IconPackStyle.SOFT_PASTEL -> Brush.linearGradient(
+            listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.26f), MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f))
+        )
+        packStyle == IconPackStyle.FROSTED_MONO -> Brush.linearGradient(
             listOf(mood.surfaceElevated, mood.surface)
         )
         else -> Brush.linearGradient(
@@ -144,9 +149,9 @@ fun AppIconTile(
             Image(
                 bitmap = activeBitmap.asImageBitmap(),
                 contentDescription = app.label,
-                contentScale = ContentScale.Crop,
+                contentScale = if (uniformBacking && customBitmap == null) ContentScale.Fit else ContentScale.Crop,
                 colorFilter = colorFilter,
-                modifier = Modifier.fillMaxSize()
+                modifier = if (uniformBacking && customBitmap == null) Modifier.fillMaxSize().padding(size * 0.14f) else Modifier.fillMaxSize()
             )
             if (packStyle == IconPackStyle.PRISM_TINT && customBitmap == null) {
                 Box(
@@ -156,7 +161,7 @@ fun AppIconTile(
                             Brush.linearGradient(
                                 listOf(
                                     Color.White.copy(alpha = 0.16f),
-                                    mood.primary.copy(alpha = 0.12f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                                     Color.Transparent
                                 )
                             )
@@ -167,7 +172,7 @@ fun AppIconTile(
             Text(
                 text = app.label.take(1).uppercase(),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = mood.primary
+                color = MaterialTheme.colorScheme.primary
             )
         }
     }
