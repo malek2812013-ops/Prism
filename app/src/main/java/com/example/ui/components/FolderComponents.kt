@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,6 +56,8 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,6 +67,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -311,7 +316,7 @@ fun FolderOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                                 contentPadding = PaddingValues(vertical = 4.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)
                             ) {
                                 items(apps, key = { it.packageName }) { app ->
                                     Column(
@@ -351,113 +356,186 @@ fun FolderOverlay(
 
             FolderOpenLayout.RING, FolderOpenLayout.SEMI_RING -> {
                 val isHalf = folder.openLayout == FolderOpenLayout.SEMI_RING
-                val radiusPx = with(density) { (if (isHalf) 138.dp else 126.dp).toPx() } * progress
+                val pageSize = if (isHalf) 5 else 8
+                val totalPages = ((apps.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+                var currentPage by remember(folder.id, totalPages) { mutableIntStateOf(0) }
+                var dragAccum by remember { mutableFloatStateOf(0f) }
+                val radiusPx = with(density) { (if (isHalf) 140.dp else 128.dp).toPx() } * progress
+                val spinOffsetDeg by animateFloatAsState(
+                    targetValue = (dragAccum / 6f).coerceIn(-22f, 22f),
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    label = "ringDragSpin"
+                )
+                val pageApps = remember(apps, currentPage, pageSize) {
+                    val start = (currentPage * pageSize).coerceAtMost(apps.size)
+                    val end = (start + pageSize).coerceAtMost(apps.size)
+                    if (start < end) apps.subList(start, end) else emptyList()
+                }
 
-                Box(
-                    modifier = Modifier
-                        .size(340.dp)
-                        .testTag(if (isHalf) "folder_overlay_half_ring" else "folder_overlay_ring"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Subtle glowing orbital ring guide
-                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                        val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-                        if (isHalf) {
-                            drawArc(
-                                color = tint.copy(alpha = 0.35f * progress),
-                                startAngle = 180f,
-                                sweepAngle = 180f,
-                                useCenter = false,
-                                topLeft = androidx.compose.ui.geometry.Offset(center.x - radiusPx, center.y - radiusPx),
-                                size = androidx.compose.ui.geometry.Size(radiusPx * 2f, radiusPx * 2f),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)
-                            )
-                        } else {
-                            drawCircle(
-                                color = tint.copy(alpha = 0.35f * progress),
-                                radius = radiusPx,
-                                center = center,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)
-                            )
-                        }
-                    }
-
-                    // Apps positioned along the full circle (360°) or upper half-ring (180° arc)
-                    val shownApps = apps.take(10)
-                    shownApps.forEachIndexed { idx, app ->
-                        val angleRad = if (isHalf) {
-                            if (shownApps.size == 1) -PI / 2.0
-                            else PI + (PI * idx / (shownApps.size - 1))
-                        } else {
-                            (2.0 * PI * idx / shownApps.size.coerceAtLeast(1)) - PI / 2.0
-                        }
-                        val ox = (radiusPx * cos(angleRad)).roundToInt()
-                        val oy = (radiusPx * sin(angleRad)).roundToInt()
-
-                        Column(
-                            modifier = Modifier
-                                .offset { IntOffset(ox, oy) }
-                                .alpha(progress.coerceIn(0f, 1f))
-                                .scale(0.5f + 0.5f * progress)
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    onDismiss()
-                                    viewModel.launchApp(app)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.pointerInput(totalPages, currentPage) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragAccum = 0f },
+                            onHorizontalDrag = { _, dragAmount ->
+                                dragAccum += dragAmount
+                            },
+                            onDragEnd = {
+                                if (totalPages > 1) {
+                                    if (dragAccum < -70f) {
+                                        currentPage = (currentPage + 1) % totalPages
+                                    } else if (dragAccum > 70f) {
+                                        currentPage = if (currentPage - 1 < 0) totalPages - 1 else currentPage - 1
+                                    }
                                 }
-                                .padding(4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                dragAccum = 0f
+                            },
+                            onDragCancel = { dragAccum = 0f }
+                        )
+                    }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(346.dp)
+                            .testTag(if (isHalf) "folder_overlay_half_ring" else "folder_overlay_ring"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Subtle glowing orbital ring guide
+                        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                            val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                            if (isHalf) {
+                                drawArc(
+                                    color = tint.copy(alpha = 0.35f * progress),
+                                    startAngle = 180f,
+                                    sweepAngle = 180f,
+                                    useCenter = false,
+                                    topLeft = androidx.compose.ui.geometry.Offset(center.x - radiusPx, center.y - radiusPx),
+                                    size = androidx.compose.ui.geometry.Size(radiusPx * 2f, radiusPx * 2f),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)
+                                )
+                            } else {
+                                drawCircle(
+                                    color = tint.copy(alpha = 0.35f * progress),
+                                    radius = radiusPx,
+                                    center = center,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)
+                                )
+                            }
+                        }
+
+                        // Apps positioned along the full circle (360°) or upper half-ring (180° arc)
+                        val spinRad = spinOffsetDeg * PI / 180.0
+                        pageApps.forEachIndexed { idx, app ->
+                            val angleRad = if (isHalf) {
+                                val base = if (pageApps.size == 1) -PI / 2.0
+                                else PI + (PI * idx / (pageApps.size - 1))
+                                base + spinRad * 0.45
+                            } else {
+                                (2.0 * PI * idx / pageApps.size.coerceAtLeast(1)) - PI / 2.0 + spinRad
+                            }
+                            val ox = (radiusPx * cos(angleRad)).roundToInt()
+                            val oy = (radiusPx * sin(angleRad)).roundToInt()
+
+                            Column(
+                                modifier = Modifier
+                                    .offset { IntOffset(ox, oy) }
+                                    .alpha(progress.coerceIn(0f, 1f))
+                                    .scale(0.5f + 0.5f * progress)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        onDismiss()
+                                        viewModel.launchApp(app)
+                                    }
+                                    .padding(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                AppIconTile(
+                                    app = app,
+                                    shapeType = folder.iconShape,
+                                    packStyle = packStyle,
+                                    size = 54.dp,
+                                    loadSystemIcon = { viewModel.loadAppIcon(it) },
+                                    loadCustomFile = { viewModel.loadCustomIconFile(it) }
+                                )
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 68.dp)
+                                )
+                            }
+                        }
+
+                        // Center hub with folder name + page count + Customize button
+                        Surface(
+                            shape = CircleShape,
+                            color = mood.surface.copy(alpha = 0.94f),
+                            border = BorderStroke(2.dp, tint),
+                            modifier = Modifier
+                                .size(98.dp)
+                                .clickable(
+                                    indication = null,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    onClick = onCustomize
+                                )
                         ) {
-                            AppIconTile(
-                                app = app,
-                                shapeType = folder.iconShape,
-                                packStyle = packStyle,
-                                size = 54.dp,
-                                loadSystemIcon = { viewModel.loadAppIcon(it) },
-                                loadCustomFile = { viewModel.loadCustomIconFile(it) }
-                            )
-                            Text(
-                                text = app.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 68.dp)
-                            )
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = folder.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = mood.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = if (apps.isEmpty()) "Tap + Add" else if (totalPages > 1) "${currentPage + 1} / $totalPages" else "Edit",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tint
+                                )
+                                if (totalPages > 1) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "Edit",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = mood.onSurfaceMuted
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    // Center hub with folder name + Customize button
-                    Surface(
-                        shape = CircleShape,
-                        color = mood.surface.copy(alpha = 0.94f),
-                        border = BorderStroke(2.dp, tint),
-                        modifier = Modifier
-                            .size(94.dp)
-                            .clickable(
-                                indication = null,
-                                interactionSource = remember { MutableInteractionSource() },
-                                onClick = onCustomize
-                            )
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                    // Swipeable pagination dots + tap-to-switch support
+                    if (totalPages > 1) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = folder.name,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = mood.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = if (apps.isEmpty()) "Tap + Add" else "Edit",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tint
-                            )
+                            for (p in 0 until totalPages) {
+                                val active = p == currentPage
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(width = if (active) 22.dp else 9.dp, height = 9.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) tint else Color.White.copy(alpha = 0.42f))
+                                        .clickable { currentPage = p }
+                                )
+                            }
                         }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Swipe left or right for more apps (${apps.size})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.72f)
+                        )
                     }
                 }
             }

@@ -13,6 +13,12 @@ val SpaceGroteskFontFamily = FontFamily(Font(R.font.space_grotesk, FontWeight.No
 val JetBrainsMonoFontFamily = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
 val PlayfairDisplayFontFamily = FontFamily(Font(R.font.playfair_display, FontWeight.Normal))
 val PacificoFontFamily = FontFamily(Font(R.font.pacifico, FontWeight.Normal))
+val BebasNeueFontFamily = FontFamily(Font(R.font.bebas_neue, FontWeight.Normal))
+val SyneFontFamily = FontFamily(Font(R.font.syne, FontWeight.Normal))
+val RighteousFontFamily = FontFamily(Font(R.font.righteous, FontWeight.Normal))
+val CaveatFontFamily = FontFamily(Font(R.font.caveat, FontWeight.Normal))
+val CormorantFontFamily = FontFamily(Font(R.font.cormorant_garamond, FontWeight.Normal))
+val OrbitronFontFamily = FontFamily(Font(R.font.orbitron, FontWeight.Normal))
 
 val AppTypography = Typography(
     displayLarge = TextStyle(

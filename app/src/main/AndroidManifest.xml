@@ -47,6 +47,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Full-screen PrismLock Cover Lock Screen (uses standard showOnLockScreen + KeyguardManager.requestDismissKeyguard) -->
+        <activity
+            android:name=".PrismLockScreenActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showOnLockScreen="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MyApplication" />
+
         <!-- Real Live Wallpaper Service that renders the ticking 3D/Handwritten clock behind the cutout subject on Lock & Home -->
         <service
             android:name=".services.PrismLockLiveWallpaperService"

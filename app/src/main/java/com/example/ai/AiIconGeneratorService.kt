@@ -71,7 +71,12 @@ class AiIconGeneratorService {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "AI icon generation failed", e)
-            IconGenResult.Error(e.localizedMessage ?: "Failed to generate icon with Gemini.")
+            val msg = e.localizedMessage.orEmpty()
+            if (msg.contains("FirebaseApp is not initialized", ignoreCase = true)) {
+                IconGenResult.Error("AI Icon Generator needs Firebase (google-services.json) in this APK build. Try AI Studio Preview or include app/google-services.json when building on GitHub.")
+            } else {
+                IconGenResult.Error(msg.ifBlank { "Failed to generate icon with Gemini." })
+            }
         }
     }
 }

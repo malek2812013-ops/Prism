@@ -45,9 +45,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
@@ -86,9 +88,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.PrismLockScreenActivity
 import com.example.R
 import com.example.graphics.DepthMaskProcessor
 import com.example.graphics.HandwrittenText
+import com.example.graphics.WallpaperSceneAnalysis
+import com.example.graphics.WallpaperSceneAnalyzer
 import com.example.models.ClockFontChoice
 import com.example.models.LiveEffectType
 import com.example.models.LockScreenConfig
@@ -128,6 +133,7 @@ fun LockScreenStudioScreen(
     var baseBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var fgCutoutBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isBuildingMask by remember { mutableStateOf(false) }
+    var sceneAnalysis by remember { mutableStateOf(WallpaperSceneAnalysis()) }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -179,6 +185,13 @@ fun LockScreenStudioScreen(
         isBuildingMask = false
     }
 
+    LaunchedEffect(baseBitmap, fgCutoutBitmap, config.smartAdaptEnabled) {
+        val src = baseBitmap ?: return@LaunchedEffect
+        if (config.smartAdaptEnabled) {
+            sceneAnalysis = WallpaperSceneAnalyzer.analyze(src, fgCutoutBitmap)
+        }
+    }
+
     val statusPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -188,6 +201,7 @@ fun LockScreenStudioScreen(
                 config = config,
                 baseBitmap = baseBitmap,
                 fgCutoutBitmap = fgCutoutBitmap,
+                sceneAnalysis = sceneAnalysis,
                 handwritingGlyphs = glyphs,
                 tiltX = tilt.tiltX,
                 tiltY = tilt.tiltY,
@@ -260,6 +274,7 @@ fun LockScreenStudioScreen(
                 config = config,
                 baseBitmap = baseBitmap,
                 fgCutoutBitmap = fgCutoutBitmap,
+                sceneAnalysis = sceneAnalysis,
                 handwritingGlyphs = glyphs,
                 tiltX = tilt.tiltX,
                 tiltY = tilt.tiltY,
@@ -483,6 +498,62 @@ fun LockScreenStudioScreen(
                 }
 
                 Spacer(Modifier.height(6.dp))
+
+                // Lock-Only Clock toggle (prevents lock clock from showing behind Honor Home & Recents!)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Clock Only on Lock Screen", style = MaterialTheme.typography.titleSmall, color = mood.onSurface)
+                        Text(
+                            "Hides the live wallpaper clock on Honor Home & Recents automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = mood.onSurfaceMuted
+                        )
+                    }
+                    Switch(
+                        checked = config.lockOnlyClock,
+                        onCheckedChange = { on -> viewModel.updateLockScreenConfig { it.copy(lockOnlyClock = on) } },
+                        modifier = Modifier.testTag("lock_only_clock_switch")
+                    )
+                }
+
+                // Smart Wallpaper-Adaptive toggle with live detected scene pill
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = mood.primary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Smart Wallpaper Auto-Adapt", style = MaterialTheme.typography.titleSmall, color = mood.onSurface)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(sceneAnalysis.accentHex))
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "Detected: ${sceneAnalysis.sceneLabel} · auto color & sky contrast",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = mood.onSurfaceMuted
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = config.smartAdaptEnabled,
+                        onCheckedChange = { on -> viewModel.updateLockScreenConfig { it.copy(smartAdaptEnabled = on) } },
+                        modifier = Modifier.testTag("lock_smart_adapt_switch")
+                    )
+                }
+
                 // REAL Live Wallpaper CTA so the ticking 3D/handwritten clock & depth mask appear on the Lock Screen!
                 Button(
                     onClick = { viewModel.openLiveDepthWallpaperPicker() },
@@ -493,8 +564,21 @@ fun LockScreenStudioScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("Set Live 3D Clock Wallpaper")
                 }
+
+                // Real Android show-when-locked Cover Lock Screen launcher
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(Intent(context, PrismLockScreenActivity::class.java))
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("launch_cover_lock_button"),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Launch PrismLock Cover Screen")
+                }
                 Text(
-                    text = "Tip for Honor MagicOS: Setting a static image keeps Honor's default clock on top. Use 'Set Live 3D Clock Wallpaper' above so your real ticking 3D / handwritten clock renders behind your cutout subject on the Lock Screen!",
+                    text = "Security note: Android blocks overlays from mirroring touches onto your real PIN/Pattern keypad. Swiping up on PrismLock Cover Screen unlocks straight to Home if no lock is set, or opens Honor's real secure PIN/Pattern/Biometric prompt.",
                     style = MaterialTheme.typography.bodySmall,
                     color = mood.onSurfaceMuted
                 )
@@ -544,6 +628,7 @@ private fun LockScreenDepthPreview(
     config: LockScreenConfig,
     baseBitmap: Bitmap?,
     fgCutoutBitmap: Bitmap?,
+    sceneAnalysis: WallpaperSceneAnalysis,
     handwritingGlyphs: Map<Char, List<com.example.models.GlyphStroke>>,
     tiltX: Float,
     tiltY: Float,
@@ -590,19 +675,22 @@ private fun LockScreenDepthPreview(
         // LAYER 2: Live animated effect
         LiveEffectOverlay(effect = config.liveEffect, phase = phase, modifier = Modifier.fillMaxSize())
 
-        // Soft top vignette for clock legibility
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.45f)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.36f), Color.Transparent)))
-        )
+        // Soft top vignette for clock legibility (skipped in smart mode on light skies)
+        if (!(config.smartAdaptEnabled && sceneAnalysis.isLightSky)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.45f)
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.36f), Color.Transparent)))
+            )
+        }
 
         // LAYER 3: 3D Extruded Clock (freely positioned horizontally & vertically + rotated!)
         val clockX = ((config.clockHorizontalBias - 0.5f) * maxW).roundToInt()
-        val clockY = (maxH * config.clockVerticalBias).roundToInt()
+        val effectiveBiasY = if (config.smartAdaptEnabled) sceneAnalysis.suggestedBiasY else config.clockVerticalBias
+        val clockY = (maxH * effectiveBiasY).roundToInt()
         val fontFamily = fontFamilyFor(config.clockFont)
-        val clockColor = Color(config.clockColorHex)
+        val clockColor = if (config.smartAdaptEnabled) Color(sceneAnalysis.inkHex) else Color(config.clockColorHex)
         val useHandwriting = config.clockFont == ClockFontChoice.HANDWRITING && handwritingGlyphs.isNotEmpty()
         val fontSizeSp = (66f * config.clockScale).sp
 

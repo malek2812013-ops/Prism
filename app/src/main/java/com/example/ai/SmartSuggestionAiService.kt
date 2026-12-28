@@ -118,7 +118,12 @@ class SmartSuggestionAiService {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Smart suggestion failed", e)
-            SmartInsightResult.Error(e.localizedMessage ?: "Unable to fetch smart suggestion.")
+            val msg = e.localizedMessage.orEmpty()
+            if (msg.contains("FirebaseApp is not initialized", ignoreCase = true)) {
+                SmartInsightResult.Error("AI Advisor needs Firebase (google-services.json) in this APK build. Try AI Studio Preview or include app/google-services.json when building on GitHub.")
+            } else {
+                SmartInsightResult.Error(msg.ifBlank { "Unable to fetch smart suggestion." })
+            }
         }
     }
 

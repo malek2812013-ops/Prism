@@ -199,6 +199,12 @@ enum class ClockFontChoice(val displayName: String) {
     PLAYFAIR("Editorial"),
     JETBRAINS("Mono"),
     PACIFICO("Script"),
+    BEBAS_NEUE("Bebas Tall"),
+    SYNE("Syne Wide"),
+    RIGHTEOUS("Righteous"),
+    CAVEAT("Caveat"),
+    CORMORANT("Luxury Serif"),
+    ORBITRON("Orbitron"),
     HANDWRITING("My Handwriting")
 }
 
@@ -207,7 +213,12 @@ enum class ClockStylePreset(val displayName: String) {
     STACKED_TALL("Stacked 3D"),
     CAPSULE_CARD("Capsule"),
     EDITORIAL_DATE("Editorial"),
-    MINIMAL_ANALOG("Minimal Ring")
+    MINIMAL_ANALOG("Minimal Ring"),
+    NEON_RING("Neon Ring"),
+    SPLIT_FLIP("Flip Tiles"),
+    VERTICAL_RAIL("Vertical"),
+    ARCH_ARC("Arch Curve"),
+    SMART_SCENE("Smart Adaptive")
 }
 
 enum class ClockAnimation(val displayName: String) {
@@ -356,6 +367,9 @@ data class LockScreenConfig(
     val clockColorHex: Long = 0xFFFFFFFF,
     val use24Hour: Boolean = false,
     val showDate: Boolean = true,
+    val lockOnlyClock: Boolean = true,
+    val coverScreenEnabled: Boolean = false,
+    val smartAdaptEnabled: Boolean = true,
 )
 
 data class CompanionConfig(

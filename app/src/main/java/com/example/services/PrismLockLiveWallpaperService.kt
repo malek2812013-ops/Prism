@@ -1,5 +1,6 @@
 package com.example.services
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -14,6 +15,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.service.wallpaper.WallpaperService
@@ -22,6 +24,8 @@ import com.example.R
 import com.example.data.LauncherDatabase
 import com.example.data.LauncherPreferences
 import com.example.graphics.DepthMaskProcessor
+import com.example.graphics.WallpaperSceneAnalysis
+import com.example.graphics.WallpaperSceneAnalyzer
 import com.example.graphics.drawHandwrittenTextOnNativeCanvas
 import com.example.models.ClockFontChoice
 import com.example.models.GlyphSerializer
@@ -52,8 +56,9 @@ import kotlin.math.sin
  * 3) The ticking 3D extruded clock with user's custom font OR hand-drawn vector glyphs
  * 4) The foreground subject cutout layered ON TOP of the clock so it hides naturally behind it
  *
- * Works natively on both Honor MagicOS Lock Screen and Home Screen when activated via
- * the Live Wallpaper picker!
+ * When `lockOnlyClock` is enabled (default), the clock, date, message, vignette, and cutout
+ * overlay are drawn ONLY while the device is locked (KeyguardManager.isKeyguardLocked),
+ * keeping Honor's Home screen and Recents screen completely clean.
  */
 class PrismLockLiveWallpaperService : WallpaperService() {
 
@@ -64,14 +69,19 @@ class PrismLockLiveWallpaperService : WallpaperService() {
         private val handler = Handler(Looper.getMainLooper())
         private val prefs by lazy { LauncherPreferences(applicationContext) }
         private val db by lazy { LauncherDatabase.getInstance(applicationContext) }
+        private val keyguardManager by lazy {
+            getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        }
 
         private var config: LockScreenConfig = LockScreenConfig()
         private var glyphs: Map<Char, List<GlyphStroke>> = emptyMap()
         private var baseBitmap: Bitmap? = null
         private var fgBitmap: Bitmap? = null
+        private var sceneAnalysis: WallpaperSceneAnalysis = WallpaperSceneAnalysis()
 
         private var lastLoadedKey: String = ""
         private var lastMaskKey: String = ""
+        private var lastAnalyzedKey: String = ""
 
         private var sensorManager: SensorManager? = null
         private var accelerometer: Sensor? = null
@@ -166,6 +176,7 @@ class PrismLockLiveWallpaperService : WallpaperService() {
             }
             val loadKey = "${cfg.wallpaperPreset.name}|${cfg.customWallpaperUri.orEmpty()}"
             val maskKey = "$loadKey|${cfg.depthEnabled}|${cfg.depthThreshold}|${cfg.subjectCutoutStartRatio}|${cfg.maskFeather}"
+            val analyzeKey = "$maskKey|${cfg.smartAdaptEnabled}"
 
             scope.launch(Dispatchers.IO) {
                 if (loadKey != lastLoadedKey || baseBitmap == null) {
@@ -178,6 +189,7 @@ class PrismLockLiveWallpaperService : WallpaperService() {
                     baseBitmap = decoded
                     lastLoadedKey = loadKey
                     lastMaskKey = ""
+                    lastAnalyzedKey = ""
                 }
                 val src = baseBitmap
                 if (src != null && maskKey != lastMaskKey) {
@@ -190,7 +202,40 @@ class PrismLockLiveWallpaperService : WallpaperService() {
                         )
                     } else null
                     lastMaskKey = maskKey
+                    lastAnalyzedKey = ""
                 }
+                if (src != null && cfg.smartAdaptEnabled && analyzeKey != lastAnalyzedKey) {
+                    sceneAnalysis = WallpaperSceneAnalyzer.analyze(src, fgBitmap)
+                    lastAnalyzedKey = analyzeKey
+                }
+            }
+        }
+
+        private fun resolveTypeface(font: ClockFontChoice): Typeface {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val resId = when (font) {
+                    ClockFontChoice.OUTFIT -> R.font.outfit
+                    ClockFontChoice.SPACE_GROTESK -> R.font.space_grotesk
+                    ClockFontChoice.PLAYFAIR -> R.font.playfair_display
+                    ClockFontChoice.JETBRAINS -> R.font.jetbrains_mono
+                    ClockFontChoice.PACIFICO -> R.font.pacifico
+                    ClockFontChoice.BEBAS_NEUE -> R.font.bebas_neue
+                    ClockFontChoice.SYNE -> R.font.syne
+                    ClockFontChoice.RIGHTEOUS -> R.font.righteous
+                    ClockFontChoice.CAVEAT -> R.font.caveat
+                    ClockFontChoice.CORMORANT -> R.font.cormorant_garamond
+                    ClockFontChoice.ORBITRON -> R.font.orbitron
+                    ClockFontChoice.HANDWRITING -> null
+                }
+                if (resId != null) {
+                    runCatching { resources.getFont(resId) }.getOrNull()?.let { return it }
+                }
+            }
+            return when (font) {
+                ClockFontChoice.PLAYFAIR, ClockFontChoice.CORMORANT -> Typeface.SERIF
+                ClockFontChoice.JETBRAINS, ClockFontChoice.ORBITRON -> Typeface.MONOSPACE
+                ClockFontChoice.PACIFICO, ClockFontChoice.CAVEAT -> Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+                else -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
         }
 
@@ -206,6 +251,9 @@ class PrismLockLiveWallpaperService : WallpaperService() {
                 canvas.drawColor(Color.parseColor("#060A14"))
 
                 val cfg = config
+                val isLocked = keyguardManager?.isKeyguardLocked == true
+                val shouldDrawLockClock = !cfg.lockOnlyClock || isLocked
+
                 val parallaxX = -tiltX * w * 0.022f * cfg.clock3DIntensity
                 val parallaxY = -tiltY * h * 0.015f * cfg.clock3DIntensity
 
@@ -218,16 +266,24 @@ class PrismLockLiveWallpaperService : WallpaperService() {
                 val phase = ((System.currentTimeMillis() - startTimeMs) % 9000L) / 9000f
                 drawLiveFx(canvas, cfg.liveEffect, w, h, phase)
 
-                // Soft top vignette for clock readability
-                val vigPaint = Paint().apply {
-                    shader = LinearGradient(
-                        0f, 0f, 0f, h * 0.45f,
-                        Color.argb(110, 0, 0, 0),
-                        Color.TRANSPARENT,
-                        Shader.TileMode.CLAMP
-                    )
+                // Keep Honor's Home Screen & Recents completely clean when unlocked!
+                if (!shouldDrawLockClock) return
+
+                val smart = cfg.smartAdaptEnabled
+                val analysis = sceneAnalysis
+
+                // Soft top vignette for clock readability (skip if sky is already light in smart mode)
+                if (!(smart && analysis.isLightSky)) {
+                    val vigPaint = Paint().apply {
+                        shader = LinearGradient(
+                            0f, 0f, 0f, h * 0.45f,
+                            Color.argb(110, 0, 0, 0),
+                            Color.TRANSPARENT,
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                    canvas.drawRect(0f, 0f, w, h * 0.45f, vigPaint)
                 }
-                canvas.drawRect(0f, 0f, w, h * 0.45f, vigPaint)
 
                 // LAYER 3: Ticking 3D Extruded Clock (with real handwritten vector glyph support!)
                 val now = Date()
@@ -236,17 +292,13 @@ class PrismLockLiveWallpaperService : WallpaperService() {
                 val dateStr = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now).uppercase(Locale.getDefault())
 
                 val clockCenterX = w * cfg.clockHorizontalBias.coerceIn(0.15f, 0.85f) + parallaxX * 0.85f
-                val clockCenterY = h * cfg.clockVerticalBias.coerceIn(0.10f, 0.72f) + parallaxY * 0.85f
+                val targetBiasY = if (smart) analysis.suggestedBiasY else cfg.clockVerticalBias
+                val clockCenterY = h * targetBiasY.coerceIn(0.10f, 0.72f) + parallaxY * 0.85f
                 val clockSizePx = (w * 0.24f * cfg.clockScale.coerceIn(0.65f, 1.85f))
-                val clockColor = cfg.clockColorHex.toInt()
+                val clockColor = if (smart) analysis.inkHex.toInt() else cfg.clockColorHex.toInt()
+                val accentColor = if (smart) analysis.accentHex.toInt() else clockColor
                 val useHandwriting = cfg.clockFont == ClockFontChoice.HANDWRITING && glyphs.isNotEmpty()
-
-                val typeface = when (cfg.clockFont) {
-                    ClockFontChoice.PLAYFAIR -> Typeface.SERIF
-                    ClockFontChoice.JETBRAINS -> Typeface.MONOSPACE
-                    ClockFontChoice.PACIFICO -> Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-                    else -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                }
+                val typeface = resolveTypeface(cfg.clockFont)
 
                 canvas.save()
                 canvas.rotate(cfg.clockRotationDeg, clockCenterX, clockCenterY)
@@ -304,7 +356,8 @@ class PrismLockLiveWallpaperService : WallpaperService() {
                         clockCenterX, clockCenterY - clockSizePx * 0.5f,
                         clockCenterX, clockCenterY + clockSizePx * 0.5f,
                         clockColor,
-                        Color.argb(200, Color.red(clockColor), Color.green(clockColor), Color.blue(clockColor)),
+                        if (smart) Color.argb(230, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+                        else Color.argb(200, Color.red(clockColor), Color.green(clockColor), Color.blue(clockColor)),
                         Shader.TileMode.CLAMP
                     )
                     canvas.drawText(timeStr, clockCenterX, clockCenterY + clockSizePx * 0.32f, clockPaint)

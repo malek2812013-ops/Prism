@@ -103,6 +103,9 @@ class LauncherPreferences(private val context: Context) {
         val LOCK_CLOCK_COLOR = longPreferencesKey("lock_clock_color")
         val LOCK_24H = booleanPreferencesKey("lock_24h")
         val LOCK_SHOW_DATE = booleanPreferencesKey("lock_show_date")
+        val LOCK_ONLY_CLOCK = booleanPreferencesKey("lock_only_clock")
+        val LOCK_COVER_ON = booleanPreferencesKey("lock_cover_on")
+        val LOCK_SMART_ADAPT = booleanPreferencesKey("lock_smart_adapt")
 
         // Interactive Companion
         val COMP_STYLE = stringPreferencesKey("comp_style")
@@ -231,6 +234,9 @@ class LauncherPreferences(private val context: Context) {
             clockColorHex = prefs[Keys.LOCK_CLOCK_COLOR] ?: 0xFFFFFFFF,
             use24Hour = prefs[Keys.LOCK_24H] ?: false,
             showDate = prefs[Keys.LOCK_SHOW_DATE] ?: true,
+            lockOnlyClock = prefs[Keys.LOCK_ONLY_CLOCK] ?: true,
+            coverScreenEnabled = prefs[Keys.LOCK_COVER_ON] ?: false,
+            smartAdaptEnabled = prefs[Keys.LOCK_SMART_ADAPT] ?: true,
         )
     }
 
@@ -372,6 +378,9 @@ class LauncherPreferences(private val context: Context) {
             it[Keys.LOCK_CLOCK_COLOR] = config.clockColorHex
             it[Keys.LOCK_24H] = config.use24Hour
             it[Keys.LOCK_SHOW_DATE] = config.showDate
+            it[Keys.LOCK_ONLY_CLOCK] = config.lockOnlyClock
+            it[Keys.LOCK_COVER_ON] = config.coverScreenEnabled
+            it[Keys.LOCK_SMART_ADAPT] = config.smartAdaptEnabled
         }
     }
 
