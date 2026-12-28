@@ -1,0 +1,437 @@
+package com.example.ui
+
+import android.app.Application
+import android.app.WallpaperManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.R
+import com.example.ai.AiIconGeneratorService
+import com.example.ai.IconGenResult
+import com.example.ai.SmartInsightResult
+import com.example.ai.SmartLauncherInsight
+import com.example.ai.SmartSuggestionAiService
+import com.example.data.AppUsageEntity
+import com.example.data.CustomIconEntity
+import com.example.data.InstalledAppsRepository
+import com.example.data.LauncherDatabase
+import com.example.data.LauncherPreferences
+import com.example.data.LauncherRepository
+import com.example.data.RawInstalledApp
+import com.example.data.SavedClockEntity
+import com.example.models.ClockAnimation
+import com.example.models.ClockConfig
+import com.example.models.ClockFontChoice
+import com.example.models.ClockStylePreset
+import com.example.models.CompanionConfig
+import com.example.models.DrawerConfig
+import com.example.models.GlyphStroke
+import com.example.models.InstalledApp
+import com.example.models.LockScreenConfig
+import com.example.models.MoodTheme
+import com.example.models.SplitAppPair
+import com.example.models.TimeMood
+import com.example.models.WallpaperPreset
+import com.example.models.WidgetBgConfig
+import com.example.sensors.TiltSensorManager
+import com.example.sensors.TiltState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Calendar
+
+private const val TAG = "PrismLockVM"
+
+sealed interface AiIconUiState {
+    data object Idle : AiIconUiState
+    data object Loading : AiIconUiState
+    data class Success(val bitmap: Bitmap, val savedEntity: CustomIconEntity?) : AiIconUiState
+    data class Error(val message: String) : AiIconUiState
+}
+
+sealed interface SmartInsightUiState {
+    data object Idle : SmartInsightUiState
+    data object Loading : SmartInsightUiState
+    data class Success(val insight: SmartLauncherInsight) : SmartInsightUiState
+    data class Error(val message: String) : SmartInsightUiState
+}
+
+class PrismLockViewModel(application: Application) : AndroidViewModel(application) {
+    private val db = LauncherDatabase.getInstance(application)
+    private val prefs = LauncherPreferences(application)
+    val appsRepo = InstalledAppsRepository(application)
+    private val repo = LauncherRepository(application, db, prefs, appsRepo)
+    private val tiltManager = TiltSensorManager(application)
+    private val aiIconService = AiIconGeneratorService()
+    private val smartInsightService = SmartSuggestionAiService()
+
+    private val rawApps = MutableStateFlow<List<RawInstalledApp>>(emptyList())
+
+    val moodTheme: StateFlow<MoodTheme> = repo.moodTheme
+        .stateIn(viewModelScope, SharingStarted.Eagerly, MoodTheme.AURORA)
+
+    val drawerConfig: StateFlow<DrawerConfig> = repo.drawerConfig
+        .stateIn(viewModelScope, SharingStarted.Eagerly, DrawerConfig())
+
+    val widgetBgConfig: StateFlow<WidgetBgConfig> = repo.widgetBgConfig
+        .stateIn(viewModelScope, SharingStarted.Eagerly, WidgetBgConfig())
+
+    val clockConfig: StateFlow<ClockConfig> = repo.clockConfig
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ClockConfig())
+
+    val lockScreenConfig: StateFlow<LockScreenConfig> = repo.lockScreenConfig
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LockScreenConfig())
+
+    val companionConfig: StateFlow<CompanionConfig> = repo.companionConfig
+        .stateIn(viewModelScope, SharingStarted.Eagerly, CompanionConfig())
+
+    val customIcons: StateFlow<List<CustomIconEntity>> = repo.customIconsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val handwritingGlyphs: StateFlow<Map<Char, List<GlyphStroke>>> = repo.handwritingGlyphsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val splitPairs: StateFlow<List<SplitAppPair>> = repo.splitPairsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val savedClocks: StateFlow<List<SavedClockEntity>> = repo.savedClocksFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val tiltState: StateFlow<TiltState> = tiltManager.observeTilt()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TiltState())
+
+    val installedApps: StateFlow<List<InstalledApp>> = combine(
+        rawApps,
+        repo.usageFlow,
+        repo.customIconsFlow
+    ) { raw, usageList, icons ->
+        val usageMap = usageList.associateBy { it.packageName }
+        val iconByPkg = icons.filter { !it.assignedPackage.isNullOrBlank() }
+            .associate { it.assignedPackage!! to it.filePath }
+        raw.map { app ->
+            val u = usageMap[app.packageName]
+            InstalledApp(
+                packageName = app.packageName,
+                label = app.label,
+                launchCount = u?.launchCount ?: 0,
+                lastLaunchedMillis = u?.lastLaunchedMillis ?: 0L,
+                isHidden = u?.isHidden ?: false,
+                customIconPath = iconByPkg[app.packageName],
+                isSystemApp = app.isSystemApp,
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val suggestedApps: StateFlow<List<InstalledApp>> = combine(
+        installedApps,
+        repo.usageFlow
+    ) { apps, usageList ->
+        repo.rankSuggestedApps(apps, usageList, limit = 8)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val totalLaunches: StateFlow<Int> = repo.usageFlow
+        .combine(rawApps) { usageList, _ -> usageList.sumOf { it.launchCount } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    private val _aiIconState = MutableStateFlow<AiIconUiState>(AiIconUiState.Idle)
+    val aiIconState: StateFlow<AiIconUiState> = _aiIconState.asStateFlow()
+
+    private val _smartInsightState = MutableStateFlow<SmartInsightUiState>(SmartInsightUiState.Idle)
+    val smartInsightState: StateFlow<SmartInsightUiState> = _smartInsightState.asStateFlow()
+
+    private val _toastMessage = MutableStateFlow<String?>(null)
+    val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    init {
+        refreshInstalledApps()
+    }
+
+    fun refreshInstalledApps() {
+        viewModelScope.launch {
+            rawApps.value = appsRepo.loadLaunchableApps()
+        }
+    }
+
+    fun consumeToast() {
+        _toastMessage.value = null
+    }
+
+    private fun postToast(msg: String) {
+        _toastMessage.value = msg
+    }
+
+    fun launchApp(app: InstalledApp) {
+        viewModelScope.launch {
+            repo.recordAppLaunch(app.packageName)
+        }
+        val launched = appsRepo.launchApp(app.packageName)
+        if (!launched) {
+            postToast("Could not open ${app.label}")
+        }
+    }
+
+    fun launchAppAdjacent(app: InstalledApp) {
+        viewModelScope.launch {
+            repo.recordAppLaunch(app.packageName)
+        }
+        val ok = appsRepo.launchAppAdjacent(app.packageName)
+        if (!ok) {
+            postToast("Split-screen launch unavailable for ${app.label}")
+        } else {
+            postToast("Launching ${app.label} in split view")
+        }
+    }
+
+    fun launchSplitPair(pair: SplitAppPair) {
+        viewModelScope.launch {
+            repo.recordAppLaunch(pair.firstPackage)
+            repo.recordAppLaunch(pair.secondPackage)
+        }
+        appsRepo.launchSplitPair(pair.firstPackage, pair.secondPackage)
+    }
+
+    fun toggleHideApp(packageName: String) {
+        viewModelScope.launch {
+            repo.toggleHidden(packageName)
+        }
+    }
+
+    fun createSplitPair(title: String, firstPkg: String, secondPkg: String) {
+        viewModelScope.launch {
+            repo.addSplitPair(title, firstPkg, secondPkg)
+            postToast("Saved Honor split pair: $title")
+        }
+    }
+
+    fun deleteSplitPair(id: Long) {
+        viewModelScope.launch {
+            repo.deleteSplitPair(id)
+        }
+    }
+
+    fun setMoodTheme(theme: MoodTheme) {
+        viewModelScope.launch {
+            repo.preferences.setMoodTheme(theme)
+        }
+    }
+
+    fun updateDrawerConfig(transform: (DrawerConfig) -> DrawerConfig) {
+        viewModelScope.launch {
+            repo.preferences.setDrawerConfig(transform(drawerConfig.value))
+        }
+    }
+
+    fun updateWidgetBgConfig(transform: (WidgetBgConfig) -> WidgetBgConfig) {
+        viewModelScope.launch {
+            repo.preferences.setWidgetBgConfig(transform(widgetBgConfig.value))
+        }
+    }
+
+    fun updateClockConfig(transform: (ClockConfig) -> ClockConfig) {
+        viewModelScope.launch {
+            repo.preferences.setClockConfig(transform(clockConfig.value))
+        }
+    }
+
+    fun updateLockScreenConfig(transform: (LockScreenConfig) -> LockScreenConfig) {
+        viewModelScope.launch {
+            repo.preferences.setLockScreenConfig(transform(lockScreenConfig.value))
+        }
+    }
+
+    fun updateCompanionConfig(transform: (CompanionConfig) -> CompanionConfig) {
+        viewModelScope.launch {
+            repo.preferences.setCompanionConfig(transform(companionConfig.value))
+        }
+    }
+
+    fun pinClockPreset(name: String, config: ClockConfig) {
+        viewModelScope.launch {
+            repo.preferences.setClockConfig(config)
+            repo.saveClockPreset(name, config)
+            postToast("Clock pinned to Home Screen")
+        }
+    }
+
+    fun applySavedClock(saved: SavedClockEntity) {
+        viewModelScope.launch {
+            val config = ClockConfig(
+                style = runCatching { ClockStylePreset.valueOf(saved.style) }.getOrDefault(ClockStylePreset.DIGITAL_BOLD),
+                font = runCatching { ClockFontChoice.valueOf(saved.font) }.getOrDefault(ClockFontChoice.OUTFIT),
+                animation = runCatching { ClockAnimation.valueOf(saved.animation) }.getOrDefault(ClockAnimation.BREATHE),
+                customMessage = saved.message,
+                showSeconds = saved.showSeconds,
+                showDate = saved.showDate,
+                customColorHex = saved.colorHex,
+            )
+            repo.preferences.setClockConfig(config)
+            postToast("Applied \"${saved.name}\" to Home")
+        }
+    }
+
+    fun deleteSavedClock(id: Long) {
+        viewModelScope.launch {
+            repo.deleteClockPreset(id)
+        }
+    }
+
+    fun saveGlyph(ch: Char, strokes: List<GlyphStroke>) {
+        viewModelScope.launch {
+            repo.saveGlyph(ch, strokes)
+        }
+    }
+
+    fun clearAllGlyphs() {
+        viewModelScope.launch {
+            repo.clearAllGlyphs()
+            postToast("Cleared handwriting glyphs")
+        }
+    }
+
+    fun clearUsageHistory() {
+        viewModelScope.launch {
+            repo.clearUsageHistory()
+            postToast("Smart usage habits reset")
+        }
+    }
+
+    fun generateAiIcon(
+        prompt: String,
+        stylePreset: String,
+        targetApp: InstalledApp?,
+    ) {
+        if (prompt.isBlank() && targetApp == null) {
+            _aiIconState.value = AiIconUiState.Error("Describe the icon you want to create.")
+            return
+        }
+        viewModelScope.launch {
+            _aiIconState.value = AiIconUiState.Loading
+            when (
+                val result = aiIconService.generateAppIcon(
+                    userPrompt = prompt.ifBlank { targetApp?.label ?: "Prism app icon" },
+                    stylePreset = stylePreset,
+                    targetAppName = targetApp?.label,
+                    moodAccentName = moodTheme.value.displayName,
+                )
+            ) {
+                is IconGenResult.Success -> {
+                    val saved = repo.saveGeneratedIcon(
+                        bitmap = result.bitmap,
+                        label = targetApp?.label ?: prompt.take(24),
+                        prompt = prompt.ifBlank { stylePreset },
+                        style = stylePreset,
+                        assignPackage = targetApp?.packageName,
+                    )
+                    _aiIconState.value = AiIconUiState.Success(result.bitmap, saved)
+                    postToast(
+                        if (targetApp != null) "Applied AI icon to ${targetApp.label}"
+                        else "AI icon saved to your studio"
+                    )
+                }
+                is IconGenResult.Error -> {
+                    _aiIconState.value = AiIconUiState.Error(result.message)
+                }
+            }
+        }
+    }
+
+    fun assignCustomIcon(iconId: String, packageName: String?) {
+        viewModelScope.launch {
+            repo.assignIconToPackage(iconId, packageName)
+            postToast(if (packageName != null) "Icon applied" else "Icon unassigned")
+        }
+    }
+
+    fun deleteCustomIcon(icon: CustomIconEntity) {
+        viewModelScope.launch {
+            repo.deleteCustomIcon(icon)
+            postToast("Deleted icon")
+        }
+    }
+
+    fun clearAiIconError() {
+        _aiIconState.value = AiIconUiState.Idle
+    }
+
+    fun requestSmartInsight() {
+        viewModelScope.launch {
+            _smartInsightState.value = SmartInsightUiState.Loading
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            val timeMood = TimeMood.forHour(hour)
+            val topLabels = suggestedApps.value.take(5).map { it.label }
+            when (
+                val result = smartInsightService.generateInsight(
+                    timeOfDayLabel = timeMood.displayName,
+                    topApps = topLabels,
+                    currentMood = moodTheme.value.displayName,
+                    totalLaunches = totalLaunches.value,
+                )
+            ) {
+                is SmartInsightResult.Success -> {
+                    _smartInsightState.value = SmartInsightUiState.Success(result.insight)
+                }
+                is SmartInsightResult.Error -> {
+                    _smartInsightState.value = SmartInsightUiState.Error(result.message)
+                }
+            }
+        }
+    }
+
+    fun applyRecommendedMood(moodName: String) {
+        val mood = runCatching { MoodTheme.valueOf(moodName) }.getOrNull() ?: return
+        setMoodTheme(mood)
+        postToast("Switched mood to ${mood.displayName}")
+    }
+
+    fun applyLockWallpaperToSystem(config: LockScreenConfig) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val wm = WallpaperManager.getInstance(getApplication())
+                val bitmap: Bitmap? = when (config.wallpaperPreset) {
+                    WallpaperPreset.CUSTOM_PHOTO -> config.customWallpaperUri?.let { uriStr ->
+                        val uri = android.net.Uri.parse(uriStr)
+                        getApplication<Application>().contentResolver.openInputStream(uri)?.use {
+                            BitmapFactory.decodeStream(it)
+                        }
+                    }
+                    WallpaperPreset.PRISM_PEAK -> BitmapFactory.decodeResource(
+                        getApplication<Application>().resources, R.drawable.img_wallpaper_prism
+                    )
+                    WallpaperPreset.MONSTERA_CRYSTAL -> BitmapFactory.decodeResource(
+                        getApplication<Application>().resources, R.drawable.img_wallpaper_botanical
+                    )
+                    WallpaperPreset.NEBULA_ASTRONAUT -> BitmapFactory.decodeResource(
+                        getApplication<Application>().resources, R.drawable.img_wallpaper_astronaut
+                    )
+                }
+                if (bitmap != null) {
+                    wm.setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK or WallpaperManager.FLAG_SYSTEM)
+                    postToast("Wallpaper applied to Lock & Home")
+                } else {
+                    postToast("Pick a wallpaper first")
+                }
+            }.onFailure { e ->
+                Log.e(TAG, "Failed setting wallpaper", e)
+                postToast("Could not set system wallpaper: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    suspend fun loadAppIcon(pkg: String): Bitmap? = appsRepo.loadAppIconBitmap(pkg)
+
+    suspend fun loadCustomIconFile(path: String): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = File(path)
+            if (file.exists()) BitmapFactory.decodeFile(path) else null
+        }.getOrNull()
+    }
+}

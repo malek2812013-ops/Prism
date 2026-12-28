@@ -1,0 +1,6 @@
+{
+  "name": "PrismLock",
+  "description": "Custom launcher and lock screen studio with Honor-ready multitasking grids, AI icon generator, handwriting font creator, 3D depth clock, custom animated clocks, mood themes, and tilt-reactive interactive widgets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

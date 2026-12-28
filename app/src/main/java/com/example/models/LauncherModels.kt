@@ -1,0 +1,314 @@
+package com.example.models
+
+import androidx.compose.ui.graphics.Color
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class MoodTheme(
+    val displayName: String,
+    val subtitle: String,
+    val isDark: Boolean,
+    val primaryHex: Long,
+    val secondaryHex: Long,
+    val tertiaryHex: Long,
+    val backgroundHex: Long,
+    val surfaceHex: Long,
+    val surfaceElevatedHex: Long,
+    val onSurfaceHex: Long,
+    val onSurfaceMutedHex: Long,
+) {
+    AURORA(
+        displayName = "Aurora Focus",
+        subtitle = "Deep sky obsidian & electric cyan",
+        isDark = true,
+        primaryHex = 0xFF38BDF8,
+        secondaryHex = 0xFF818CF8,
+        tertiaryHex = 0xFF34D399,
+        backgroundHex = 0xFF070B14,
+        surfaceHex = 0xFF0F172A,
+        surfaceElevatedHex = 0xFF18233B,
+        onSurfaceHex = 0xFFF1F5F9,
+        onSurfaceMutedHex = 0xFF94A3B8,
+    ),
+    ENERGETIC(
+        displayName = "Amber Pulse",
+        subtitle = "Warm charcoal & sunlit energy",
+        isDark = true,
+        primaryHex = 0xFFF59E0B,
+        secondaryHex = 0xFFFB7185,
+        tertiaryHex = 0xFFFDE68A,
+        backgroundHex = 0xFF120C08,
+        surfaceHex = 0xFF1F1610,
+        surfaceElevatedHex = 0xFF2D2018,
+        onSurfaceHex = 0xFFFEF3C7,
+        onSurfaceMutedHex = 0xFFD6B99B,
+    ),
+    CALM(
+        displayName = "Sage Mist",
+        subtitle = "Botanical dark & misty teal",
+        isDark = true,
+        primaryHex = 0xFF34D399,
+        secondaryHex = 0xFF2DD4BF,
+        tertiaryHex = 0xFFA7F3D0,
+        backgroundHex = 0xFF06110E,
+        surfaceHex = 0xFF0E201B,
+        surfaceElevatedHex = 0xFF163029,
+        onSurfaceHex = 0xFFECFDF5,
+        onSurfaceMutedHex = 0xFF86B8A8,
+    ),
+    PLAYFUL(
+        displayName = "Vapor Berry",
+        subtitle = "Plum dusk & vibrant orchid",
+        isDark = true,
+        primaryHex = 0xFFE879F9,
+        secondaryHex = 0xFF22D3EE,
+        tertiaryHex = 0xFFFDBA74,
+        backgroundHex = 0xFF110817,
+        surfaceHex = 0xFF1E1028,
+        surfaceElevatedHex = 0xFF2D193D,
+        onSurfaceHex = 0xFFFAF5FF,
+        onSurfaceMutedHex = 0xFFC0A3D1,
+    ),
+    MINIMAL(
+        displayName = "Ink Paper",
+        subtitle = "Crisp daylight canvas & graphite",
+        isDark = false,
+        primaryHex = 0xFF0F172A,
+        secondaryHex = 0xFF3B82F6,
+        tertiaryHex = 0xFF64748B,
+        backgroundHex = 0xFFF4F6FB,
+        surfaceHex = 0xFFFFFFFF,
+        surfaceElevatedHex = 0xFFE8ECF4,
+        onSurfaceHex = 0xFF0F172A,
+        onSurfaceMutedHex = 0xFF475569,
+    );
+
+    val primary get() = Color(primaryHex)
+    val secondary get() = Color(secondaryHex)
+    val tertiary get() = Color(tertiaryHex)
+    val background get() = Color(backgroundHex)
+    val surface get() = Color(surfaceHex)
+    val surfaceElevated get() = Color(surfaceElevatedHex)
+    val onSurface get() = Color(onSurfaceHex)
+    val onSurfaceMuted get() = Color(onSurfaceMutedHex)
+}
+
+enum class IconPackStyle(val displayName: String, val description: String) {
+    ORIGINAL("Original", "Authentic app icons"),
+    PRISM_TINT("Prism Tint", "Mood-washed glass sheen"),
+    FROSTED_MONO("Frosted Mono", "Minimal monochrome silhouette"),
+    NEON_RING("Neon Ring", "Glowing mood border frame"),
+    SOFT_PASTEL("Mood Tile", "Tinted solid backing cards")
+}
+
+enum class IconShapeType(val displayName: String) {
+    SQUIRCLE("Squircle"),
+    CIRCLE("Circle"),
+    ROUNDED("Rounded"),
+    HEXAGON("Hexagon"),
+    TEARDROP("Teardrop")
+}
+
+enum class DrawerDensity(val displayName: String, val verticalSpacingDp: Int) {
+    COMPACT("Compact", 10),
+    BALANCED("Balanced", 16),
+    AIRY("Airy", 24)
+}
+
+enum class WidgetBgStyle(val displayName: String) {
+    FROSTED("Frosted"),
+    AURORA("Aurora"),
+    OBSIDIAN("Solid"),
+    GRADIENT("Sunset"),
+    WIREFRAME("Outline"),
+    PHOTO("Custom Photo")
+}
+
+enum class ClockFontChoice(val displayName: String) {
+    OUTFIT("Outfit"),
+    SPACE_GROTESK("Grotesk"),
+    PLAYFAIR("Editorial"),
+    JETBRAINS("Mono"),
+    PACIFICO("Script"),
+    HANDWRITING("My Handwriting")
+}
+
+enum class ClockStylePreset(val displayName: String) {
+    DIGITAL_BOLD("Bold Glass"),
+    STACKED_TALL("Stacked 3D"),
+    CAPSULE_CARD("Capsule"),
+    EDITORIAL_DATE("Editorial"),
+    MINIMAL_ANALOG("Minimal Ring")
+}
+
+enum class ClockAnimation(val displayName: String) {
+    BREATHE("Breathe"),
+    SHIMMER("Shimmer"),
+    FLOAT("Float"),
+    PULSE("Pulse"),
+    STATIC("None")
+}
+
+enum class LiveEffectType(val displayName: String) {
+    AURORA_DRIFT("Aurora Drift"),
+    STARLIGHT("Starlight"),
+    FLOATING_PRISMS("Prisms"),
+    RAIN_GLASS("Glass Rain"),
+    NONE("Static")
+}
+
+enum class WallpaperPreset(val displayName: String, val subtitle: String) {
+    PRISM_PEAK("Alpine Peak", "Ideal for behind-peak 3D clock"),
+    MONSTERA_CRYSTAL("Crystal Leaf", "Clean sunlit botanical cutout"),
+    NEBULA_ASTRONAUT("Astronaut", "Helmet depth portrait"),
+    CUSTOM_PHOTO("My Photo", "Pick any gallery image")
+}
+
+enum class CompanionStyle(val displayName: String) {
+    ORB_BUDDY("Orb"),
+    PRISM_CAT("Cat"),
+    PIXEL_BOT("Bot"),
+    CLOUD_SPIRIT("Cloud")
+}
+
+enum class TimeMood(
+    val displayName: String,
+    val greeting: String,
+    val note: String,
+    val startHour: Int,
+    val endHour: Int,
+) {
+    MORNING("Morning Spark", "Rise & shine", "Fresh slate for today", 5, 11),
+    NOON("Peak Focus", "Stay sharp", "Midday flow active", 11, 16),
+    GOLDEN("Golden Hour", "Easy drift", "Warm light ahead", 16, 19),
+    EVENING("Cozy Evening", "Unwind slow", "Evening apps ready", 19, 22),
+    NIGHT("Sleepy Night", "Rest well", "Dim & quiet mode", 22, 5);
+
+    companion object {
+        fun forHour(hour: Int): TimeMood = when (hour) {
+            in 5..10 -> MORNING
+            in 11..15 -> NOON
+            in 16..18 -> GOLDEN
+            in 19..21 -> EVENING
+            else -> NIGHT
+        }
+    }
+}
+
+data class DrawerConfig(
+    val columns: Int = 4,
+    val density: DrawerDensity = DrawerDensity.BALANCED,
+    val iconSizeDp: Float = 52f,
+    val showLabels: Boolean = true,
+    val iconShape: IconShapeType = IconShapeType.SQUIRCLE,
+    val iconPackStyle: IconPackStyle = IconPackStyle.ORIGINAL,
+    val honorEdgeDockEnabled: Boolean = true,
+)
+
+data class WidgetBgConfig(
+    val style: WidgetBgStyle = WidgetBgStyle.FROSTED,
+    val opacity: Float = 0.78f,
+    val cornerRadiusDp: Float = 26f,
+    val customPhotoUri: String? = null,
+    val borderGlow: Boolean = true,
+)
+
+data class ClockConfig(
+    val style: ClockStylePreset = ClockStylePreset.DIGITAL_BOLD,
+    val font: ClockFontChoice = ClockFontChoice.OUTFIT,
+    val animation: ClockAnimation = ClockAnimation.BREATHE,
+    val customMessage: String = "Stay curious today",
+    val showSeconds: Boolean = false,
+    val showDate: Boolean = true,
+    val use24Hour: Boolean = false,
+    val useMoodAccent: Boolean = true,
+    val customColorHex: Long = 0xFFFFFFFF,
+    val clockScale: Float = 1.0f,
+)
+
+data class LockScreenConfig(
+    val wallpaperPreset: WallpaperPreset = WallpaperPreset.PRISM_PEAK,
+    val customWallpaperUri: String? = null,
+    val liveEffect: LiveEffectType = LiveEffectType.AURORA_DRIFT,
+    val depthEnabled: Boolean = true,
+    val depthThreshold: Float = 0.44f,
+    val subjectCutoutStartRatio: Float = 0.24f,
+    val clockVerticalBias: Float = 0.28f,
+    val clockScale: Float = 1.15f,
+    val clock3DIntensity: Float = 0.85f,
+    val clockFont: ClockFontChoice = ClockFontChoice.OUTFIT,
+    val clockMessage: String = "PrismLock Space",
+    val clockColorHex: Long = 0xFFFFFFFF,
+)
+
+data class CompanionConfig(
+    val style: CompanionStyle = CompanionStyle.ORB_BUDDY,
+    val followSystemTime: Boolean = true,
+    val manualMood: TimeMood = TimeMood.MORNING,
+    val tiltSensitivity: Float = 1.0f,
+    val showGreeting: Boolean = true,
+    val customName: String = "Lumi",
+)
+
+data class InstalledApp(
+    val packageName: String,
+    val label: String,
+    val launchCount: Int = 0,
+    val lastLaunchedMillis: Long = 0L,
+    val isHidden: Boolean = false,
+    val customIconPath: String? = null,
+    val isSystemApp: Boolean = false,
+)
+
+data class StrokePoint(val x: Float, val y: Float)
+
+data class GlyphStroke(val points: List<StrokePoint>, val strokeWidth: Float = 0.08f)
+
+object GlyphSerializer {
+    fun encode(strokes: List<GlyphStroke>): String {
+        val root = JSONArray()
+        for (stroke in strokes) {
+            val obj = JSONObject()
+            obj.put("w", stroke.strokeWidth.toDouble())
+            val pts = JSONArray()
+            for (pt in stroke.points) {
+                val pair = JSONArray()
+                pair.put(pt.x.toDouble())
+                pair.put(pt.y.toDouble())
+                pts.put(pair)
+            }
+            obj.put("p", pts)
+            root.put(obj)
+        }
+        return root.toString()
+    }
+
+    fun decode(json: String): List<GlyphStroke> {
+        if (json.isBlank()) return emptyList()
+        return runCatching {
+            val root = JSONArray(json)
+            val result = mutableListOf<GlyphStroke>()
+            for (i in 0 until root.length()) {
+                val obj = root.getJSONObject(i)
+                val w = obj.optDouble("w", 0.08).toFloat()
+                val pts = obj.getJSONArray("p")
+                val points = mutableListOf<StrokePoint>()
+                for (j in 0 until pts.length()) {
+                    val pair = pts.getJSONArray(j)
+                    points.add(StrokePoint(pair.getDouble(0).toFloat(), pair.getDouble(1).toFloat()))
+                }
+                if (points.isNotEmpty()) {
+                    result.add(GlyphStroke(points, w))
+                }
+            }
+            result
+        }.getOrDefault(emptyList())
+    }
+}
+
+data class SplitAppPair(
+    val id: Long = 0,
+    val title: String,
+    val firstPackage: String,
+    val secondPackage: String,
+)
