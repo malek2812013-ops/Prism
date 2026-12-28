@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.ai.AiIconGeneratorService
+import com.example.ai.FirebaseSupport
 import com.example.ai.IconGenResult
 import com.example.ai.SmartInsightResult
 import com.example.ai.SmartLauncherInsight
@@ -85,6 +86,10 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
     private val tiltManager = TiltSensorManager(application)
     private val aiIconService = AiIconGeneratorService()
     private val smartInsightService = SmartSuggestionAiService()
+
+    val aiAvailable: Boolean by lazy {
+        FirebaseSupport.isConfigured(getApplication<Application>().applicationContext)
+    }
 
     private val rawApps = MutableStateFlow<List<RawInstalledApp>>(emptyList())
 
@@ -497,6 +502,10 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
             _aiIconState.value = AiIconUiState.Error("Describe the icon you want to create.")
             return
         }
+        if (!aiAvailable) {
+            _aiIconState.value = AiIconUiState.Error(FirebaseSupport.MISSING_CONFIG_MESSAGE)
+            return
+        }
         viewModelScope.launch {
             _aiIconState.value = AiIconUiState.Loading
             when (
@@ -547,6 +556,10 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun requestSmartInsight() {
+        if (!aiAvailable) {
+            _smartInsightState.value = SmartInsightUiState.Error(FirebaseSupport.MISSING_CONFIG_MESSAGE)
+            return
+        }
         viewModelScope.launch {
             _smartInsightState.value = SmartInsightUiState.Loading
             val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -875,6 +888,26 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
             val safeCol = if (item.spanCols >= cols) 0 else targetCol.coerceIn(0, cols - item.spanCols)
             val safeRow = if (targetDock) 0 else targetRow.coerceIn(0, homeUpConfig.value.homeRows - 1)
             repo.upsertHomeItem(item.copy(row = safeRow, col = safeCol, isDock = targetDock))
+        }
+    }
+
+    fun compactHomePages() {
+        viewModelScope.launch {
+            val items = homeItems.value.filter { !it.isDock }
+            val usedPages = items.map { it.page }.distinct().sorted()
+            val pageMap = usedPages.withIndex().associate { (index, oldPage) -> oldPage to index }
+            items.forEach { item ->
+                val newPage = pageMap[item.page] ?: return@forEach
+                if (newPage != item.page) {
+                    repo.upsertHomeItem(item.copy(page = newPage), replaceOverlap = false)
+                }
+            }
+            val config = homeUpConfig.value
+            val newCount = usedPages.size.coerceIn(1, 6)
+            if (newCount != config.homePageCount) {
+                repo.preferences.setHomeUpConfig(config.copy(homePageCount = newCount))
+            }
+            postToast(if (newCount < config.homePageCount) "Empty pages removed" else "Pages are already compact")
         }
     }
 

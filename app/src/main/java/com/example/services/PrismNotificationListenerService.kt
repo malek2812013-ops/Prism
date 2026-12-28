@@ -1,5 +1,6 @@
 package com.example.services
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.content.Context
 import android.graphics.Canvas
@@ -126,6 +127,7 @@ class PrismNotificationListenerService : NotificationListenerService() {
     }
 }
 
+@SuppressLint("ViewConstructor")
 private class EdgeGlowNativeView(
     context: Context,
     private val config: EdgeLightingConfig,

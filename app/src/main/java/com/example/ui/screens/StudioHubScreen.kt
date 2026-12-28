@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ai.FirebaseSupport
 import com.example.ui.PrismLockViewModel
 import com.example.ui.theme.LocalMoodTheme
 
@@ -309,12 +310,20 @@ fun StudioHubScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = mood.onSurfaceMuted
                                 )
-                                androidx.compose.material3.OutlinedButton(
-                                    onClick = { viewModel.requestSmartInsight() },
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.testTag("smart_insight_button")
-                                ) {
-                                    Text("Get Smart Suggestion")
+                                if (viewModel.aiAvailable) {
+                                    androidx.compose.material3.OutlinedButton(
+                                        onClick = { viewModel.requestSmartInsight() },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.testTag("smart_insight_button")
+                                    ) {
+                                        Text("Get Smart Suggestion")
+                                    }
+                                } else {
+                                    Text(
+                                        text = FirebaseSupport.MISSING_CONFIG_MESSAGE,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = mood.onSurfaceMuted
+                                    )
                                 }
                             }
                             is com.example.ui.SmartInsightUiState.Loading -> {

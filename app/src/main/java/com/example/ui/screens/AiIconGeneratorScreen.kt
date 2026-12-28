@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ai.FirebaseSupport
 import com.example.data.CustomIconEntity
 import com.example.models.InstalledApp
 import com.example.ui.AiIconUiState
@@ -228,9 +229,17 @@ fun AiIconGeneratorScreen(
                 shape = RoundedCornerShape(16.dp)
             )
 
+            if (!viewModel.aiAvailable) {
+                Text(
+                    text = FirebaseSupport.MISSING_CONFIG_MESSAGE,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = mood.onSurfaceMuted
+                )
+            }
+
             Button(
                 onClick = { viewModel.generateAiIcon(prompt, selectedStyle, selectedApp) },
-                enabled = aiState !is AiIconUiState.Loading,
+                enabled = viewModel.aiAvailable && aiState !is AiIconUiState.Loading,
                 modifier = Modifier.fillMaxWidth().height(54.dp).testTag("ai_icon_generate_button"),
                 shape = RoundedCornerShape(18.dp)
             ) {

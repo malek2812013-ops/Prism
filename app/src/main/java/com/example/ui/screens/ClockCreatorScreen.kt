@@ -59,6 +59,7 @@ import com.example.ui.components.CustomizableWidgetCard
 import com.example.ui.components.GlassChip
 import com.example.ui.components.StyledClockDisplay
 import com.example.ui.theme.LocalMoodTheme
+import java.util.Locale
 
 private val ClockColors = listOf(0xFFFFFFFF, 0xFF38BDF8, 0xFFF59E0B, 0xFF34D399, 0xFFE879F9, 0xFFFB7185)
 
@@ -219,7 +220,7 @@ fun ClockCreatorScreen(
                     ClockSlider("Tilt Angle", "${clockConfig.rotationDeg.toInt()}°", clockConfig.rotationDeg, -18f..18f) { v ->
                         viewModel.updateClockConfig { it.copy(rotationDeg = v) }
                     }
-                    ClockSlider("Letter Spacing", "${String.format("%.1f", clockConfig.letterSpacingSp)}", clockConfig.letterSpacingSp, -4f..8f) { v ->
+                    ClockSlider("Letter Spacing", "${String.format(Locale.US, "%.1f", clockConfig.letterSpacingSp)}", clockConfig.letterSpacingSp, -4f..8f) { v ->
                         viewModel.updateClockConfig { it.copy(letterSpacingSp = v) }
                     }
                     if (clockConfig.font == ClockFontChoice.HANDWRITING) {

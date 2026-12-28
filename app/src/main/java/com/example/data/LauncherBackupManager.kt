@@ -68,6 +68,7 @@ object LauncherBackupManager {
             put("drawer", JSONObject().apply {
                 put("columns", drawer.columns)
                 put("rows", drawer.rows)
+                put("layoutMode", drawer.layoutMode.name)
                 put("density", drawer.density.name)
                 put("scrollOrientation", drawer.scrollOrientation.name)
                 put("dockColumns", drawer.dockColumns)
@@ -93,7 +94,13 @@ object LauncherBackupManager {
                 put("homeThemePreset", homeUp.homeThemePreset.name)
                 put("searchBarPosition", homeUp.searchBarPosition.name)
                 put("searchEngine", homeUp.searchEngine.name)
+                put("searchBarOpacity", homeUp.searchBarOpacity.toDouble())
+                put("searchBarCornerDp", homeUp.searchBarCornerDp.toDouble())
+                put("searchBarGlow", homeUp.searchBarGlow)
+                put("launcherFont", homeUp.launcherFont.name)
+                put("pageAnimation", homeUp.pageAnimation.name)
                 put("dockStyle", homeUp.dockStyle.name)
+                put("dockCornerDp", homeUp.dockCornerDp.toDouble())
                 put("defaultFolderLayout", homeUp.defaultFolderLayout.name)
                 put("swipeDownAction", homeUp.swipeDownAction.name)
                 put("doubleTapAction", homeUp.doubleTapAction.name)
@@ -200,6 +207,7 @@ object LauncherBackupManager {
                 current.copy(
                     columns = obj.optInt("columns", current.columns).coerceIn(3, 6),
                     rows = obj.optInt("rows", current.rows).coerceIn(4, 8),
+                    layoutMode = enumOr(obj.optString("layoutMode"), current.layoutMode),
                     density = enumOr(obj.optString("density"), current.density),
                     scrollOrientation = enumOr(obj.optString("scrollOrientation"), current.scrollOrientation),
                     dockColumns = obj.optInt("dockColumns", current.dockColumns).coerceIn(3, 5),
@@ -230,7 +238,13 @@ object LauncherBackupManager {
                     homeThemePreset = enumOr(obj.optString("homeThemePreset"), cur.homeThemePreset),
                     searchBarPosition = enumOr(obj.optString("searchBarPosition"), cur.searchBarPosition),
                     searchEngine = enumOr(obj.optString("searchEngine"), cur.searchEngine),
+                    searchBarOpacity = obj.optDouble("searchBarOpacity", cur.searchBarOpacity.toDouble()).toFloat().coerceIn(0.15f, 1f),
+                    searchBarCornerDp = obj.optDouble("searchBarCornerDp", cur.searchBarCornerDp.toDouble()).toFloat().coerceIn(8f, 40f),
+                    searchBarGlow = obj.optBoolean("searchBarGlow", cur.searchBarGlow),
+                    launcherFont = enumOr(obj.optString("launcherFont"), cur.launcherFont),
+                    pageAnimation = enumOr(obj.optString("pageAnimation"), cur.pageAnimation),
                     dockStyle = enumOr(obj.optString("dockStyle"), cur.dockStyle),
+                    dockCornerDp = obj.optDouble("dockCornerDp", cur.dockCornerDp.toDouble()).toFloat().coerceIn(12f, 44f),
                     defaultFolderLayout = enumOr(obj.optString("defaultFolderLayout"), cur.defaultFolderLayout),
                     swipeDownAction = enumOr(obj.optString("swipeDownAction"), cur.swipeDownAction),
                     doubleTapAction = enumOr(obj.optString("doubleTapAction"), cur.doubleTapAction),

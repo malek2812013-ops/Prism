@@ -23,11 +23,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -62,18 +64,25 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.models.DrawerDensity
+import com.example.models.DrawerLayoutMode
 import com.example.models.DrawerScrollOrientation
 import com.example.models.IconPackStyle
 import com.example.models.IconShapeType
@@ -82,6 +91,8 @@ import com.example.ui.PrismLockViewModel
 import com.example.ui.components.AppIconTile
 import com.example.ui.components.GlassChip
 import com.example.ui.theme.LocalMoodTheme
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 import kotlin.math.ceil
 
 private enum class DrawerFilter(val label: String) {
@@ -374,6 +385,24 @@ fun AppDrawerScreen(
                         )
                     }
                 }
+            } else if (drawerConfig.layoutMode == DrawerLayoutMode.CAROUSEL) {
+                DrawerCarousel(
+                    apps = filteredApps,
+                    drawerConfig = drawerConfig,
+                    viewModel = viewModel,
+                    onOpen = { viewModel.launchAppWithLockCheck(context, it) },
+                    onLongClick = { selectedAppForSheet = it },
+                    bottomPadding = navPadding + if (onCloseDrawer != null) 24.dp else 96.dp
+                )
+            } else if (drawerConfig.layoutMode == DrawerLayoutMode.LIST) {
+                DrawerAlphabetList(
+                    apps = filteredApps,
+                    drawerConfig = drawerConfig,
+                    viewModel = viewModel,
+                    onOpen = { viewModel.launchAppWithLockCheck(context, it) },
+                    onLongClick = { selectedAppForSheet = it },
+                    bottomPadding = navPadding + if (onCloseDrawer != null) 28.dp else 104.dp
+                )
             } else if (drawerConfig.scrollOrientation == DrawerScrollOrientation.HORIZONTAL) {
                 val perPage = (drawerConfig.columns * drawerConfig.rows).coerceAtLeast(12)
                 val pageCount = ceil(filteredApps.size.toDouble() / perPage).toInt().coerceAtLeast(1)
@@ -598,5 +627,242 @@ private fun SheetActionRow(
         Icon(icon, contentDescription = null, tint = mood.primary, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DrawerCarousel(
+    apps: List<InstalledApp>,
+    drawerConfig: com.example.models.DrawerConfig,
+    viewModel: PrismLockViewModel,
+    onOpen: (InstalledApp) -> Unit,
+    onLongClick: (InstalledApp) -> Unit,
+    bottomPadding: Dp,
+) {
+    val mood = LocalMoodTheme.current
+    val pagerState = rememberPagerState(pageCount = { apps.size })
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(horizontal = 44.dp, vertical = 12.dp),
+            pageSpacing = 6.dp,
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag("drawer_carousel_pager")
+        ) { page ->
+            val app = apps.getOrNull(page) ?: return@HorizontalPager
+            val offset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+            val scale = 1f - (offset * 0.14f).coerceIn(0f, 0.24f)
+            Surface(
+                shape = RoundedCornerShape(32.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, mood.primary.copy(alpha = 0.28f)),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 1f - (offset * 0.30f).coerceIn(0f, 0.45f)
+                    }
+                    .combinedClickable(
+                        onClick = { onOpen(app) },
+                        onLongClick = { onLongClick(app) }
+                    )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    mood.primary.copy(alpha = 0.22f),
+                                    mood.surface.copy(alpha = 0.94f)
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        AppIconTile(
+                            app = app,
+                            shapeType = drawerConfig.iconShape,
+                            packStyle = drawerConfig.iconPackStyle,
+                            size = 104.dp,
+                            uniformBacking = drawerConfig.uniformIconBacking,
+                            uniformBgHex = drawerConfig.uniformIconBgHex,
+                            loadSystemIcon = { viewModel.loadAppIcon(it) },
+                            loadCustomFile = { viewModel.loadCustomIconFile(it) }
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = mood.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Tap to open · hold for options",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = mood.onSurfaceMuted
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = bottomPadding, top = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${pagerState.currentPage + 1} / ${apps.size}",
+                style = MaterialTheme.typography.labelSmall,
+                color = mood.onSurfaceMuted
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DrawerAlphabetList(
+    apps: List<InstalledApp>,
+    drawerConfig: com.example.models.DrawerConfig,
+    viewModel: PrismLockViewModel,
+    onOpen: (InstalledApp) -> Unit,
+    onLongClick: (InstalledApp) -> Unit,
+    bottomPadding: Dp,
+) {
+    val mood = LocalMoodTheme.current
+    val sorted = remember(apps) { apps.sortedBy { it.label.lowercase() } }
+    val sections = remember(sorted) {
+        sorted.groupBy { app -> app.label.firstOrNull()?.uppercaseChar() ?: '#' }
+    }
+    val letters = remember(sections) { sections.keys.sorted() }
+    val startIndices = remember(sections) {
+        var index = 0
+        letters.associateWith { letter ->
+            val start = index
+            index += 1 + (sections[letter]?.size ?: 0)
+            start
+        }
+    }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(top = 6.dp, bottom = bottomPadding, end = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxSize().testTag("drawer_apps_list")
+        ) {
+            letters.forEach { letter ->
+                item(key = "header_$letter") {
+                    Text(
+                        text = letter.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = mood.primary,
+                        modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 2.dp)
+                    )
+                }
+                items(sections[letter].orEmpty(), key = { it.packageName }) { app ->
+                    DrawerListRow(
+                        app = app,
+                        drawerConfig = drawerConfig,
+                        viewModel = viewModel,
+                        onClick = { onOpen(app) },
+                        onLongClick = { onLongClick(app) }
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(20.dp)
+                .padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            letters.forEach { letter ->
+                Text(
+                    text = letter.toString(),
+                    fontSize = 9.sp,
+                    color = mood.onSurfaceMuted,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            scope.launch {
+                                listState.scrollToItem(startIndices[letter] ?: 0)
+                            }
+                        }
+                        .padding(horizontal = 3.dp, vertical = 1.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DrawerListRow(
+    app: InstalledApp,
+    drawerConfig: com.example.models.DrawerConfig,
+    viewModel: PrismLockViewModel,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val mood = LocalMoodTheme.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .background(mood.surface.copy(alpha = 0.55f))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AppIconTile(
+            app = app,
+            shapeType = drawerConfig.iconShape,
+            packStyle = drawerConfig.iconPackStyle,
+            size = 40.dp,
+            uniformBacking = drawerConfig.uniformIconBacking,
+            uniformBgHex = drawerConfig.uniformIconBgHex,
+            loadSystemIcon = { viewModel.loadAppIcon(it) },
+            loadCustomFile = { viewModel.loadCustomIconFile(it) }
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = mood.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = app.packageName,
+                style = MaterialTheme.typography.labelSmall,
+                color = mood.onSurfaceMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (app.isLocked) {
+            Icon(
+                Icons.Default.Lock,
+                contentDescription = "Locked",
+                tint = mood.primary,
+                modifier = Modifier.size(14.dp)
+            )
+        }
     }
 }

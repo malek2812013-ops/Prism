@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
 import com.example.data.LauncherPreferences
+import com.example.models.HomeUpConfig
 import com.example.models.InstalledApp
 import com.example.ui.PrismLockViewModel
 import com.example.ui.components.EdgeLightingOverlay
@@ -89,9 +90,14 @@ class MainActivity : ComponentActivity() {
             val viewModel: PrismLockViewModel = viewModel()
             val moodTheme by viewModel.moodTheme.collectAsStateWithLifecycle()
             val monetPalette by viewModel.monetPalette.collectAsStateWithLifecycle()
+            val homeUp by viewModel.homeUpConfig.collectAsStateWithLifecycle()
 
-            PrismLockTheme(moodTheme = moodTheme, monetPalette = monetPalette) {
-                PrismLockRoot(viewModel = viewModel)
+            PrismLockTheme(
+                moodTheme = moodTheme,
+                monetPalette = monetPalette,
+                launcherFont = homeUp.launcherFont
+            ) {
+                PrismLockRoot(viewModel = viewModel, homeUp = homeUp)
             }
         }
     }
@@ -108,7 +114,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun PrismLockRoot(viewModel: PrismLockViewModel) {
+private fun PrismLockRoot(viewModel: PrismLockViewModel, homeUp: HomeUpConfig) {
     val mood = LocalMoodTheme.current
     var drawerOpen by remember { mutableStateOf(false) }
     var route by remember { mutableStateOf(OverlayRoute.HOME) }
@@ -119,7 +125,6 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val toastMsg by viewModel.toastMessage.collectAsStateWithLifecycle()
-    val homeUp by viewModel.homeUpConfig.collectAsStateWithLifecycle()
     val lockConfig by viewModel.lockScreenConfig.collectAsStateWithLifecycle()
     val glyphs by viewModel.handwritingGlyphs.collectAsStateWithLifecycle()
     val tilt by viewModel.tiltState.collectAsStateWithLifecycle()
@@ -192,8 +197,8 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
                     .padding(bottom = 96.dp)
             )
         }
-    ) { _ ->
-        Box(modifier = Modifier.fillMaxSize()) {
+    ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             // Base customizable Home Launcher with mirrored transform driven by the SAME progress (0f..1f)
             val mProg = mirrorProgress.value.coerceIn(0f, 1f)
             Box(

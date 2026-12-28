@@ -37,11 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.models.ClockFontChoice
 import com.example.models.DockStyle
+import com.example.models.DrawerLayoutMode
 import com.example.models.DrawerScrollOrientation
 import com.example.models.EdgeHandleSide
 import com.example.models.FolderOpenLayout
 import com.example.models.HomeGestureAction
+import com.example.models.HomePageAnimation
 import com.example.models.HomeParticleEffect
 import com.example.models.SearchBarPosition
 import com.example.models.SearchEngine
@@ -198,10 +201,81 @@ fun HomeUpScreen(
                         GlassChip(eng.displayName, selected = homeUp.searchEngine == eng, onClick = { viewModel.updateHomeUpConfig { it.copy(searchEngine = eng) } })
                     }
                 }
+                Text("Search Bar Glass Opacity", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${(homeUp.searchBarOpacity * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = mood.primary)
+                }
+                Slider(
+                    value = homeUp.searchBarOpacity,
+                    onValueChange = { v -> viewModel.updateHomeUpConfig { it.copy(searchBarOpacity = v) } },
+                    valueRange = 0.2f..1f
+                )
+                Text("Search Bar Corner Radius", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${homeUp.searchBarCornerDp.roundToInt()}dp", style = MaterialTheme.typography.labelSmall, color = mood.primary)
+                }
+                Slider(
+                    value = homeUp.searchBarCornerDp,
+                    onValueChange = { v -> viewModel.updateHomeUpConfig { it.copy(searchBarCornerDp = v) } },
+                    valueRange = 8f..40f
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Glow while typing", style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
+                    Switch(
+                        checked = homeUp.searchBarGlow,
+                        onCheckedChange = { on -> viewModel.updateHomeUpConfig { it.copy(searchBarGlow = on) } }
+                    )
+                }
+                Text("Dock Corner Radius", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${homeUp.dockCornerDp.roundToInt()}dp", style = MaterialTheme.typography.labelSmall, color = mood.primary)
+                }
+                Slider(
+                    value = homeUp.dockCornerDp,
+                    onValueChange = { v -> viewModel.updateHomeUpConfig { it.copy(dockCornerDp = v) } },
+                    valueRange = 12f..44f
+                )
+            }
+
+            HomeUpSection("Typography & Page Motion") {
+                Text("Launcher Font", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(ClockFontChoice.entries) { font ->
+                        GlassChip(
+                            label = font.displayName,
+                            selected = homeUp.launcherFont == font,
+                            onClick = { viewModel.updateHomeUpConfig { it.copy(launcherFont = font) } }
+                        )
+                    }
+                }
+                Text("Home Page Turn Animation", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(HomePageAnimation.entries) { anim ->
+                        GlassChip(
+                            label = anim.displayName,
+                            selected = homeUp.pageAnimation == anim,
+                            onClick = { viewModel.updateHomeUpConfig { it.copy(pageAnimation = anim) } }
+                        )
+                    }
+                }
             }
 
             // Drawer & Folder defaults
             HomeUpSection("App Drawer & Folders") {
+                Text("Drawer Layout", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DrawerLayoutMode.entries.forEach { mode ->
+                        GlassChip(
+                            label = mode.displayName,
+                            selected = drawer.layoutMode == mode,
+                            onClick = { viewModel.updateDrawerConfig { it.copy(layoutMode = mode) } }
+                        )
+                    }
+                }
                 Text("Drawer Scroll Mode", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DrawerScrollOrientation.entries.forEach { orient ->

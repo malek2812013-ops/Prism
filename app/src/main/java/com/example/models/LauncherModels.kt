@@ -122,6 +122,12 @@ enum class IconShapeType(val displayName: String) {
     TEARDROP("Teardrop")
 }
 
+enum class DrawerLayoutMode(val displayName: String) {
+    GRID("Grid"),
+    CAROUSEL("Carousel"),
+    LIST("List A-Z")
+}
+
 enum class DrawerDensity(val displayName: String, val verticalSpacingDp: Int) {
     COMPACT("Compact", 10),
     BALANCED("Balanced", 16),
@@ -255,6 +261,14 @@ enum class HomeParticleEffect(val displayName: String) {
     CYBER_SPARKS("Cyber Sparks")
 }
 
+enum class HomePageAnimation(val displayName: String) {
+    DEPTH("Depth"),
+    SLIDE("Slide"),
+    CUBE("Cube"),
+    FADE("Fade"),
+    NONE("None")
+}
+
 enum class HomeThemePreset(val displayName: String, val subtitle: String, val moodTheme: MoodTheme) {
     PRISM_GLASS("Prism Glass", "Frosted aurora & crystal depth", MoodTheme.AURORA),
     SOFT_PASTEL("Soft Pastel", "Warm paper & gentle ink", MoodTheme.INK_FOUNTAIN),
@@ -363,6 +377,7 @@ enum class TimeMood(
 data class DrawerConfig(
     val columns: Int = 4,
     val rows: Int = 6,
+    val layoutMode: DrawerLayoutMode = DrawerLayoutMode.GRID,
     val density: DrawerDensity = DrawerDensity.BALANCED,
     val scrollOrientation: DrawerScrollOrientation = DrawerScrollOrientation.VERTICAL,
     val dockColumns: Int = 4,
@@ -592,7 +607,13 @@ data class HomeUpConfig(
     val searchBarPosition: SearchBarPosition = SearchBarPosition.ABOVE_DOCK,
     val searchEngine: SearchEngine = SearchEngine.GOOGLE,
     val contactsSearchEnabled: Boolean = false,
+    val searchBarOpacity: Float = 0.86f,
+    val searchBarCornerDp: Float = 26f,
+    val searchBarGlow: Boolean = true,
+    val launcherFont: ClockFontChoice = ClockFontChoice.OUTFIT,
+    val pageAnimation: HomePageAnimation = HomePageAnimation.DEPTH,
     val dockStyle: DockStyle = DockStyle.GLASS,
+    val dockCornerDp: Float = 30f,
     val defaultFolderLayout: FolderOpenLayout = FolderOpenLayout.RING,
     val swipeDownAction: HomeGestureAction = HomeGestureAction.NOTIFICATIONS,
     val doubleTapAction: HomeGestureAction = HomeGestureAction.EDIT_PAGE,

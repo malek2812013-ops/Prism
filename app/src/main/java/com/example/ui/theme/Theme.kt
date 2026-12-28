@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.models.ClockFontChoice
 import com.example.models.CustomMonetPalette
 import com.example.models.MoodTheme
 
@@ -27,6 +28,7 @@ private val PrismShapes = Shapes(
 fun PrismLockTheme(
     moodTheme: MoodTheme = MoodTheme.AURORA,
     monetPalette: CustomMonetPalette = CustomMonetPalette(),
+    launcherFont: ClockFontChoice = ClockFontChoice.OUTFIT,
     content: @Composable () -> Unit,
 ) {
     val activePrimary = if (monetPalette.enabled) Color(monetPalette.primaryHex) else moodTheme.primary
@@ -83,7 +85,7 @@ fun PrismLockTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = AppTypography,
+            typography = AppTypography.withFontFamily(launcherFontFamily(launcherFont)),
             shapes = PrismShapes,
             content = content
         )

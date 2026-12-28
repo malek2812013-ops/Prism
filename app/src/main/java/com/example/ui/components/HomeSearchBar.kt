@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,15 +75,24 @@ fun HomeSearchPill(
     isPaperInk: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    glassOpacity: Float = 0.86f,
+    cornerDp: Float = 26f,
+    glow: Boolean = true,
+    typingGlow: Boolean = false,
 ) {
     val mood = LocalMoodTheme.current
-    val bg = if (isPaperInk) mood.surface.copy(alpha = 0.90f) else Color.Black.copy(alpha = 0.34f)
+    val bg = if (isPaperInk) {
+        mood.surface.copy(alpha = glassOpacity)
+    } else {
+        Color.Black.copy(alpha = (glassOpacity * 0.45f).coerceIn(0.10f, 0.55f))
+    }
     val ink = if (isPaperInk) mood.onSurface else Color.White
+    val glowAlpha = if (typingGlow) 0.85f else if (glow) 0.42f else 0.20f
 
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(cornerDp.dp),
         color = bg,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
+        border = BorderStroke(if (typingGlow) 1.5.dp else 1.dp, MaterialTheme.colorScheme.primary.copy(alpha = glowAlpha)),
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
@@ -125,6 +135,9 @@ fun UniversalSearchSheet(
     drawerConfig: DrawerConfig,
     engine: SearchEngine,
     contactsEnabled: Boolean,
+    glassOpacity: Float = 0.86f,
+    cornerDp: Float = 26f,
+    glow: Boolean = true,
     viewModel: PrismLockViewModel,
     onEngineSelected: (SearchEngine) -> Unit,
     onContactsToggle: (Boolean) -> Unit,
@@ -160,7 +173,10 @@ fun UniversalSearchSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = mood.surface) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = mood.surface.copy(alpha = glassOpacity.coerceIn(0.55f, 1f))
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -180,7 +196,21 @@ fun UniversalSearchSheet(
                 onValueChange = { query = it },
                 placeholder = "Type app, contact or web query...",
                 maxLength = 80,
-                modifier = Modifier.fillMaxWidth().testTag("universal_search_input")
+                shape = RoundedCornerShape(cornerDp.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (glow && query.isNotBlank()) {
+                            Modifier.border(
+                                width = 1.5.dp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                                shape = RoundedCornerShape(cornerDp.dp)
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .testTag("universal_search_input")
             )
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

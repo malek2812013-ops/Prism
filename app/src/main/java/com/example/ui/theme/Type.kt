@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.models.ClockFontChoice
 
 val OutfitFontFamily = FontFamily(Font(R.font.outfit, FontWeight.Normal))
 val SpaceGroteskFontFamily = FontFamily(Font(R.font.space_grotesk, FontWeight.Normal))
@@ -93,4 +94,37 @@ val AppTypography = Typography(
         lineHeight = 12.sp,
         letterSpacing = 0.5.sp
     )
+)
+
+fun launcherFontFamily(choice: ClockFontChoice): FontFamily = when (choice) {
+    ClockFontChoice.OUTFIT -> OutfitFontFamily
+    ClockFontChoice.SPACE_GROTESK -> SpaceGroteskFontFamily
+    ClockFontChoice.PLAYFAIR -> PlayfairDisplayFontFamily
+    ClockFontChoice.JETBRAINS -> JetBrainsMonoFontFamily
+    ClockFontChoice.PACIFICO -> PacificoFontFamily
+    ClockFontChoice.BEBAS_NEUE -> BebasNeueFontFamily
+    ClockFontChoice.SYNE -> SyneFontFamily
+    ClockFontChoice.RIGHTEOUS -> RighteousFontFamily
+    ClockFontChoice.CAVEAT -> CaveatFontFamily
+    ClockFontChoice.CORMORANT -> CormorantFontFamily
+    ClockFontChoice.ORBITRON -> OrbitronFontFamily
+    ClockFontChoice.HANDWRITING -> CaveatFontFamily
+}
+
+fun Typography.withFontFamily(family: FontFamily): Typography = copy(
+    displayLarge = displayLarge.copy(fontFamily = family),
+    displayMedium = displayMedium.copy(fontFamily = family),
+    displaySmall = displaySmall.copy(fontFamily = family),
+    headlineLarge = headlineLarge.copy(fontFamily = family),
+    headlineMedium = headlineMedium.copy(fontFamily = family),
+    headlineSmall = headlineSmall.copy(fontFamily = family),
+    titleLarge = titleLarge.copy(fontFamily = family),
+    titleMedium = titleMedium.copy(fontFamily = family),
+    titleSmall = titleSmall.copy(fontFamily = family),
+    bodyLarge = bodyLarge.copy(fontFamily = family),
+    bodyMedium = bodyMedium.copy(fontFamily = family),
+    bodySmall = bodySmall.copy(fontFamily = family),
+    labelLarge = labelLarge.copy(fontFamily = family),
+    labelMedium = labelMedium.copy(fontFamily = family),
+    labelSmall = labelSmall.copy(fontFamily = family),
 )

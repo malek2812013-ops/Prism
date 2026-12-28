@@ -129,6 +129,7 @@ import kotlin.math.sin
 class PrismLockScreenActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -140,7 +141,6 @@ class PrismLockScreenActivity : ComponentActivity() {
                     WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
-        super.onCreate(savedInstanceState)
 
         val prefs = LauncherPreferences(applicationContext)
         val db = LauncherDatabase.getInstance(applicationContext)
@@ -148,14 +148,15 @@ class PrismLockScreenActivity : ComponentActivity() {
 
         setContent {
             val config by prefs.lockScreenConfig.collectAsStateWithLifecycle(initialValue = LockScreenConfig())
-            val glyphs by db.glyphDao().observeAll()
-                .map { list ->
+            val glyphFlow = remember(db) {
+                db.glyphDao().observeAll().map { list ->
                     list.mapNotNull { e ->
                         val ch = e.charKey.firstOrNull() ?: return@mapNotNull null
                         ch to GlyphSerializer.decode(e.strokesJson)
                     }.toMap()
                 }
-                .collectAsStateWithLifecycle(initialValue = emptyMap())
+            }
+            val glyphs by glyphFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
 
             PrismLockTheme {
                 PrismCoverLockScreen(
@@ -573,7 +574,7 @@ private fun PrismCoverLockScreen(
                     tint = Color.White,
                     modifier = Modifier
                         .size(24.dp)
-                        .offset(y = chevronBounce.dp)
+                        .offset { IntOffset(0, chevronBounce.dp.roundToPx()) }
                         .alpha(0.9f)
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -421,7 +421,7 @@ fun PrismLockMirrorOverlay(
                     Icons.Default.KeyboardArrowUp,
                     contentDescription = "Swipe up to open launcher",
                     tint = Color.White,
-                    modifier = Modifier.size(26.dp).offset(y = chevronOffset.dp)
+                    modifier = Modifier.size(26.dp).offset { IntOffset(0, chevronOffset.dp.roundToPx()) }
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(

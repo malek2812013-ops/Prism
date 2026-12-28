@@ -21,10 +21,12 @@ import com.example.models.CustomMonetPalette
 import com.example.models.DockStyle
 import com.example.models.DrawerConfig
 import com.example.models.DrawerDensity
+import com.example.models.DrawerLayoutMode
 import com.example.models.DrawerScrollOrientation
 import com.example.models.EdgeHandleSide
 import com.example.models.FolderOpenLayout
 import com.example.models.HomeGestureAction
+import com.example.models.HomePageAnimation
 import com.example.models.HomeParticleEffect
 import com.example.models.HomeThemePreset
 import com.example.models.HomeUpConfig
@@ -52,6 +54,7 @@ class LauncherPreferences(private val context: Context) {
         // Drawer
         val DRAWER_COLS = intPreferencesKey("drawer_cols")
         val DRAWER_ROWS = intPreferencesKey("drawer_rows")
+        val DRAWER_LAYOUT_MODE = stringPreferencesKey("drawer_layout_mode")
         val DRAWER_DENSITY = stringPreferencesKey("drawer_density")
         val DRAWER_ORIENTATION = stringPreferencesKey("drawer_orientation")
         val DOCK_COLS = intPreferencesKey("dock_cols")
@@ -185,6 +188,12 @@ class LauncherPreferences(private val context: Context) {
         val SEARCH_BAR_POS = stringPreferencesKey("search_bar_pos")
         val SEARCH_ENGINE = stringPreferencesKey("search_engine")
         val CONTACTS_SEARCH_ON = booleanPreferencesKey("contacts_search_on")
+        val SEARCH_BAR_OPACITY = floatPreferencesKey("search_bar_opacity")
+        val SEARCH_BAR_CORNER = floatPreferencesKey("search_bar_corner")
+        val SEARCH_BAR_GLOW = booleanPreferencesKey("search_bar_glow")
+        val LAUNCHER_FONT = stringPreferencesKey("launcher_font")
+        val PAGE_ANIMATION = stringPreferencesKey("page_animation")
+        val DOCK_CORNER = floatPreferencesKey("dock_corner")
         val MONET_ENABLED = booleanPreferencesKey("monet_enabled")
         val MONET_PRIMARY = longPreferencesKey("monet_primary")
         val MONET_SECONDARY = longPreferencesKey("monet_secondary")
@@ -199,6 +208,7 @@ class LauncherPreferences(private val context: Context) {
         DrawerConfig(
             columns = (prefs[Keys.DRAWER_COLS] ?: 4).coerceIn(3, 6),
             rows = (prefs[Keys.DRAWER_ROWS] ?: 6).coerceIn(4, 8),
+            layoutMode = enumOrDefault(prefs[Keys.DRAWER_LAYOUT_MODE], DrawerLayoutMode.GRID),
             density = enumOrDefault(prefs[Keys.DRAWER_DENSITY], DrawerDensity.BALANCED),
             scrollOrientation = enumOrDefault(prefs[Keys.DRAWER_ORIENTATION], DrawerScrollOrientation.VERTICAL),
             dockColumns = (prefs[Keys.DOCK_COLS] ?: 4).coerceIn(3, 5),
@@ -320,7 +330,13 @@ class LauncherPreferences(private val context: Context) {
             searchBarPosition = enumOrDefault(prefs[Keys.SEARCH_BAR_POS], SearchBarPosition.ABOVE_DOCK),
             searchEngine = enumOrDefault(prefs[Keys.SEARCH_ENGINE], SearchEngine.GOOGLE),
             contactsSearchEnabled = prefs[Keys.CONTACTS_SEARCH_ON] ?: false,
+            searchBarOpacity = (prefs[Keys.SEARCH_BAR_OPACITY] ?: 0.86f).coerceIn(0.15f, 1f),
+            searchBarCornerDp = (prefs[Keys.SEARCH_BAR_CORNER] ?: 26f).coerceIn(8f, 40f),
+            searchBarGlow = prefs[Keys.SEARCH_BAR_GLOW] ?: true,
+            launcherFont = enumOrDefault(prefs[Keys.LAUNCHER_FONT], ClockFontChoice.OUTFIT),
+            pageAnimation = enumOrDefault(prefs[Keys.PAGE_ANIMATION], HomePageAnimation.DEPTH),
             dockStyle = enumOrDefault(prefs[Keys.DOCK_STYLE], DockStyle.GLASS),
+            dockCornerDp = (prefs[Keys.DOCK_CORNER] ?: 30f).coerceIn(12f, 44f),
             defaultFolderLayout = enumOrDefault(prefs[Keys.DEFAULT_FOLDER_LAYOUT], FolderOpenLayout.RING),
             swipeDownAction = enumOrDefault(prefs[Keys.SWIPE_DOWN_ACTION], HomeGestureAction.NOTIFICATIONS),
             doubleTapAction = enumOrDefault(prefs[Keys.DOUBLE_TAP_ACTION], HomeGestureAction.EDIT_PAGE),
@@ -371,6 +387,7 @@ class LauncherPreferences(private val context: Context) {
         context.prismDataStore.edit {
             it[Keys.DRAWER_COLS] = config.columns
             it[Keys.DRAWER_ROWS] = config.rows
+            it[Keys.DRAWER_LAYOUT_MODE] = config.layoutMode.name
             it[Keys.DRAWER_DENSITY] = config.density.name
             it[Keys.DRAWER_ORIENTATION] = config.scrollOrientation.name
             it[Keys.DOCK_COLS] = config.dockColumns
@@ -492,7 +509,13 @@ class LauncherPreferences(private val context: Context) {
             it[Keys.SEARCH_BAR_POS] = config.searchBarPosition.name
             it[Keys.SEARCH_ENGINE] = config.searchEngine.name
             it[Keys.CONTACTS_SEARCH_ON] = config.contactsSearchEnabled
+            it[Keys.SEARCH_BAR_OPACITY] = config.searchBarOpacity.coerceIn(0.15f, 1f)
+            it[Keys.SEARCH_BAR_CORNER] = config.searchBarCornerDp.coerceIn(8f, 40f)
+            it[Keys.SEARCH_BAR_GLOW] = config.searchBarGlow
+            it[Keys.LAUNCHER_FONT] = config.launcherFont.name
+            it[Keys.PAGE_ANIMATION] = config.pageAnimation.name
             it[Keys.DOCK_STYLE] = config.dockStyle.name
+            it[Keys.DOCK_CORNER] = config.dockCornerDp.coerceIn(12f, 44f)
             it[Keys.DEFAULT_FOLDER_LAYOUT] = config.defaultFolderLayout.name
             it[Keys.SWIPE_DOWN_ACTION] = config.swipeDownAction.name
             it[Keys.DOUBLE_TAP_ACTION] = config.doubleTapAction.name

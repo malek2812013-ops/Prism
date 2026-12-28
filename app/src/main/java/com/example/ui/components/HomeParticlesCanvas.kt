@@ -26,7 +26,7 @@ import kotlin.math.sin
 @Composable
 fun HomeParticlesCanvas(
     effect: HomeParticleEffect,
-    pageScrollOffset: Float,
+    pageScrollOffset: () -> Float,
     touchPoint: Offset?,
     touchPulse: Float,
     tiltX: Float,
@@ -48,7 +48,7 @@ fun HomeParticlesCanvas(
         val w = size.width
         val h = size.height
         val rad = phase * 2f * PI.toFloat()
-        val scrollShift = -pageScrollOffset * w * 0.14f
+        val scrollShift = -pageScrollOffset() * w * 0.14f
         val tx = -tiltX * 18f
         val ty = -tiltY * 14f
 

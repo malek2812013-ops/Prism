@@ -69,6 +69,7 @@ import com.example.models.InteractiveWidgetsConfig
 import com.example.sensors.TiltState
 import com.example.ui.theme.LocalMoodTheme
 import kotlinx.coroutines.delay
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -202,7 +203,7 @@ fun FocusTimerWidget(
     val progress = if (totalSec > 0) remainingSec.toFloat() / totalSec.toFloat() else 0f
     val mins = remainingSec / 60
     val secs = remainingSec % 60
-    val formatted = String.format("%02d:%02d", mins, secs)
+    val formatted = String.format(Locale.US, "%02d:%02d", mins, secs)
 
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),

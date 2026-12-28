@@ -59,6 +59,7 @@ import com.example.ui.PrismLockViewModel
 import com.example.ui.components.EdgeLightingOverlay
 import com.example.ui.components.GlassChip
 import com.example.ui.theme.LocalMoodTheme
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private val EdgeSwatches = listOf(0xFF38BDF8, 0xFF818CF8, 0xFFE879F9, 0xFFFB7185, 0xFFF59E0B, 0xFF34D399, 0xFFFFFFFF)
@@ -311,10 +312,10 @@ fun EdgeLightingScreen(
                     EdgeSlider("Corner Radius", "${config.cornerRadiusDp.roundToInt()} dp", config.cornerRadiusDp, 0f..64f) { v ->
                         viewModel.updateEdgeLightingConfig { it.copy(cornerRadiusDp = v) }
                     }
-                    EdgeSlider("Speed", "${String.format("%.1f", config.speed)}x", config.speed, 0.4f..2.5f) { v ->
+                    EdgeSlider("Speed", "${String.format(Locale.US, "%.1f", config.speed)}x", config.speed, 0.4f..2.5f) { v ->
                         viewModel.updateEdgeLightingConfig { it.copy(speed = v) }
                     }
-                    EdgeSlider("Duration", "${String.format("%.1f", config.durationSeconds)}s", config.durationSeconds, 1.5f..8f) { v ->
+                    EdgeSlider("Duration", "${String.format(Locale.US, "%.1f", config.durationSeconds)}s", config.durationSeconds, 1.5f..8f) { v ->
                         viewModel.updateEdgeLightingConfig { it.copy(durationSeconds = v) }
                     }
                     EdgeSlider("Glow Brightness", "${(config.glowIntensity * 100).roundToInt()}%", config.glowIntensity, 0.2f..1f) { v ->

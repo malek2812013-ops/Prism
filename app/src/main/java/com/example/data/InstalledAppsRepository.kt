@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -63,7 +64,12 @@ class InstalledAppsRepository(private val context: Context) {
     fun launchApp(packageName: String): Boolean = runCatching {
         val launchIntent = pm.getLaunchIntentForPackage(packageName) ?: return false
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        context.startActivity(launchIntent)
+        val options = ActivityOptions.makeCustomAnimation(
+            context,
+            com.example.R.anim.app_launch_enter,
+            com.example.R.anim.app_launch_exit
+        ).toBundle()
+        context.startActivity(launchIntent, options)
         true
     }.getOrDefault(false)
 

@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,6 +111,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -124,6 +126,7 @@ import com.example.models.FolderOpenLayout
 import com.example.models.FolderPageStyle
 import com.example.models.HomeGestureAction
 import com.example.models.HomeItemType
+import com.example.models.HomePageAnimation
 import com.example.models.HomeSlotItem
 import com.example.models.IconPackStyle
 import com.example.models.InstalledApp
@@ -150,6 +153,7 @@ import com.example.ui.components.StyledClockDisplay
 import com.example.ui.components.UniversalSearchSheet
 import com.example.ui.theme.LocalMoodTheme
 import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 
 private data class SlotTarget(val row: Int, val col: Int, val isDock: Boolean, val page: Int = 0)
 
@@ -398,7 +402,7 @@ fun HomeLauncherScreen(
         // Touch-, tilt- & swipe-reactive floating particles layer (60/120 FPS Canvas)
         HomeParticlesCanvas(
             effect = homeUp.homeParticleEffect,
-            pageScrollOffset = pagerState.currentPageOffsetFraction,
+            pageScrollOffset = { pagerState.currentPageOffsetFraction },
             touchPoint = touchPoint,
             touchPulse = touchPulse.value,
             tiltX = tilt.tiltX * parallaxMult,
@@ -446,6 +450,16 @@ fun HomeLauncherScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     DiscreetTopIcon(Icons.Default.Lock, "Lock Studio", onOpenLockStudio, "top_lock_studio", topPillBg, homeInk)
                     DiscreetTopIcon(Icons.Default.AutoAwesome, "Prism Studio", onOpenStudioHub, "top_studio_hub", topPillBg, homeInk)
+                    if (editMode) {
+                        DiscreetTopIcon(
+                            Icons.Default.DeleteSweep,
+                            "Remove empty pages",
+                            { viewModel.compactHomePages() },
+                            "top_compact_pages",
+                            topPillBg,
+                            homeInk
+                        )
+                    }
                     DiscreetTopIcon(
                         if (editMode) Icons.Default.Check else Icons.Default.Edit,
                         "Edit ${homeRows}x${homeCols} page",
@@ -464,6 +478,9 @@ fun HomeLauncherScreen(
                     engine = homeUp.searchEngine,
                     isPaperInk = isPaperInk,
                     onClick = { showSearchSheet = true },
+                    glassOpacity = homeUp.searchBarOpacity,
+                    cornerDp = homeUp.searchBarCornerDp,
+                    glow = homeUp.searchBarGlow,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
@@ -484,6 +501,8 @@ fun HomeLauncherScreen(
                     .testTag("home_6x4_grid")
             ) { virtualPage ->
                 val pageIndex = if (useLoopPages) virtualPage % homePageCount else virtualPage
+                val pageDelta = (pagerState.currentPage - virtualPage) + pagerState.currentPageOffsetFraction
+                val pageOffset = pageDelta.absoluteValue
                 val pageItems = remember(homeItems, pageIndex) {
                     homeItems.filter { !it.isDock && it.page.coerceIn(0, (homePageCount - 1).coerceAtLeast(0)) == pageIndex }
                 }
@@ -505,7 +524,29 @@ fun HomeLauncherScreen(
                     }
                 }
 
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            when (homeUp.pageAnimation) {
+                                HomePageAnimation.DEPTH -> {
+                                    val scale = 1f - (pageOffset * 0.10f).coerceIn(0f, 0.18f)
+                                    scaleX = scale
+                                    scaleY = scale
+                                    alpha = 1f - (pageOffset * 0.30f).coerceIn(0f, 0.45f)
+                                }
+                                HomePageAnimation.CUBE -> {
+                                    rotationY = pageDelta * -16f
+                                    cameraDistance = 18f * density
+                                    alpha = 1f - (pageOffset * 0.20f).coerceIn(0f, 0.35f)
+                                }
+                                HomePageAnimation.FADE -> {
+                                    alpha = 1f - (pageOffset * 0.55f).coerceIn(0f, 0.85f)
+                                }
+                                HomePageAnimation.SLIDE, HomePageAnimation.NONE -> Unit
+                            }
+                        }
+                ) {
                     val cellW = maxWidth / homeCols
                     val cellH = maxHeight / homeRows
 
@@ -611,6 +652,15 @@ fun HomeLauncherScreen(
                                             onAddStack = { stackTargetItem = anchor },
                                             onRemove = {
                                                 viewModel.removeHomeItem(stackedItem.id)
+                                            },
+                                            cellWidth = cellW,
+                                            cellHeight = cellH,
+                                            onMoveBy = { dc, dr ->
+                                                val targetCol = (anchor.col + dc).coerceIn(0, (homeCols - anchor.spanCols).coerceAtLeast(0))
+                                                val targetRow = (anchor.row + dr).coerceIn(0, (homeRows - anchor.spanRows).coerceAtLeast(0))
+                                                if (targetCol != anchor.col || targetRow != anchor.row) {
+                                                    group.forEach { viewModel.moveHomeItemTo(it, targetRow, targetCol, false) }
+                                                }
                                             }
                                         )
                                     }
@@ -680,6 +730,15 @@ fun HomeLauncherScreen(
                                         } else {
                                             viewModel.removeHomeItem(anchor.id)
                                         }
+                                    },
+                                    cellWidth = cellW,
+                                    cellHeight = cellH,
+                                    onMoveBy = { dc, dr ->
+                                        val targetCol = (anchor.col + dc).coerceIn(0, (homeCols - anchor.spanCols).coerceAtLeast(0))
+                                        val targetRow = (anchor.row + dr).coerceIn(0, (homeRows - anchor.spanRows).coerceAtLeast(0))
+                                        if (targetCol != anchor.col || targetRow != anchor.row) {
+                                            viewModel.moveHomeItemTo(anchor, targetRow, targetCol, false)
+                                        }
                                     }
                                 )
                             }
@@ -744,6 +803,9 @@ fun HomeLauncherScreen(
                     engine = homeUp.searchEngine,
                     isPaperInk = isPaperInk,
                     onClick = { showSearchSheet = true },
+                    glassOpacity = homeUp.searchBarOpacity,
+                    cornerDp = homeUp.searchBarCornerDp,
+                    glow = homeUp.searchBarGlow,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
                 Spacer(Modifier.height(4.dp))
@@ -762,7 +824,7 @@ fun HomeLauncherScreen(
                 else -> BorderStroke(1.dp, homeInk.copy(alpha = if (editMode) 0.32f else 0.16f))
             }
             Surface(
-                shape = RoundedCornerShape(30.dp),
+                shape = RoundedCornerShape(homeUp.dockCornerDp.dp),
                 color = dockBgColor,
                 border = dockBorder,
                 modifier = Modifier
@@ -857,6 +919,9 @@ fun HomeLauncherScreen(
                     engine = homeUp.searchEngine,
                     isPaperInk = isPaperInk,
                     onClick = { showSearchSheet = true },
+                    glassOpacity = homeUp.searchBarOpacity,
+                    cornerDp = homeUp.searchBarCornerDp,
+                    glow = homeUp.searchBarGlow,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
@@ -921,6 +986,9 @@ fun HomeLauncherScreen(
             drawerConfig = drawerConfig,
             engine = homeUp.searchEngine,
             contactsEnabled = homeUp.contactsSearchEnabled,
+            glassOpacity = homeUp.searchBarOpacity,
+            cornerDp = homeUp.searchBarCornerDp,
+            glow = homeUp.searchBarGlow,
             viewModel = viewModel,
             onEngineSelected = { eng -> viewModel.updateHomeUpConfig { it.copy(searchEngine = eng) } },
             onContactsToggle = { on -> viewModel.updateHomeUpConfig { it.copy(contactsSearchEnabled = on) } },
@@ -1226,11 +1294,60 @@ private fun PlacedHomeItemView(
     onNudge: (Float, Float) -> Unit,
     onAddStack: () -> Unit,
     onRemove: () -> Unit,
+    cellWidth: Dp = 0.dp,
+    cellHeight: Dp = 0.dp,
+    onMoveBy: (Int, Int) -> Unit = { _, _ -> },
 ) {
     val mood = LocalMoodTheme.current
     val context = LocalContext.current
     val iconSize = if (isDockItem) homeIconSizeDp.coerceIn(38f, 52f).dp else homeIconSizeDp.coerceIn(36f, 68f).dp
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+    var dragAccum by remember(item.id) { mutableStateOf(Offset.Zero) }
+    var dragging by remember(item.id) { mutableStateOf(false) }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = if (dragging) 1.05f else 1f
+                scaleY = if (dragging) 1.05f else 1f
+                alpha = if (dragging) 0.92f else 1f
+                shadowElevation = if (dragging) 14f else 0f
+            }
+            .then(
+                if (editMode && !isDockItem && cellWidth > 0.dp && cellHeight > 0.dp) {
+                    Modifier.pointerInput(item.id, cellWidth, cellHeight) {
+                        detectDragGestures(
+                            onDragStart = {
+                                dragging = true
+                                dragAccum = Offset.Zero
+                            },
+                            onDragEnd = {
+                                dragging = false
+                                dragAccum = Offset.Zero
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                dragAccum = Offset.Zero
+                            },
+                            onDrag = { change, delta ->
+                                change.consume()
+                                dragAccum += delta
+                                val widthPx = cellWidth.toPx()
+                                val heightPx = cellHeight.toPx()
+                                val colDelta = (dragAccum.x / widthPx).toInt()
+                                val rowDelta = (dragAccum.y / heightPx).toInt()
+                                if (colDelta != 0 || rowDelta != 0) {
+                                    onMoveBy(colDelta, rowDelta)
+                                    dragAccum -= Offset(colDelta * widthPx, rowDelta * heightPx)
+                                }
+                            }
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
+    ) {
         when (item.itemType) {
             HomeItemType.APP -> {
                 val app = item.packageName?.let { appMap[it] } ?: return
@@ -1478,7 +1595,7 @@ private fun PlacedHomeItemView(
                                     }
                                 }.getOrElse {
                                     android.widget.TextView(ctx).apply {
-                                        text = "Widget unavailable"
+                                        text = ctx.getString(R.string.widget_unavailable)
                                         gravity = android.view.Gravity.CENTER
                                     }
                                 }
