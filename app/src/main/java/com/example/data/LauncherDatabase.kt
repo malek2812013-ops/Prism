@@ -83,6 +83,7 @@ data class HomeItemEntity(
     val col: Int,
     val isDock: Boolean,
     val spanCols: Int,
+    val spanRows: Int = 1,
     val itemType: String,
     val packageName: String?,
     val folderId: String?,
@@ -186,8 +187,18 @@ interface HomeItemDao {
     @Query("DELETE FROM home_items WHERE isDock = :isDock AND row = :row AND col = :col")
     suspend fun deleteAt(isDock: Boolean, row: Int, col: Int)
 
-    @Query("DELETE FROM home_items WHERE isDock = :isDock AND row = :row AND col < :endCol AND (col + spanCols) > :startCol")
-    suspend fun deleteOverlapping(isDock: Boolean, row: Int, startCol: Int, endCol: Int)
+    @Query(
+        "DELETE FROM home_items WHERE isDock = :isDock " +
+            "AND row < :endRow AND (row + spanRows) > :startRow " +
+            "AND col < :endCol AND (col + spanCols) > :startCol"
+    )
+    suspend fun deleteOverlapping(
+        isDock: Boolean,
+        startRow: Int,
+        endRow: Int,
+        startCol: Int,
+        endCol: Int,
+    )
 
     @Query("DELETE FROM home_items WHERE folderId = :folderId")
     suspend fun deleteByFolderId(folderId: String)
@@ -206,7 +217,7 @@ interface HomeItemDao {
         FolderEntity::class,
         HomeItemEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class LauncherDatabase : RoomDatabase() {

@@ -72,6 +72,15 @@ class LauncherPreferences(private val context: Context) {
         val CLOCK_USE_MOOD = booleanPreferencesKey("clock_use_mood")
         val CLOCK_COLOR = longPreferencesKey("clock_color")
         val CLOCK_SCALE = floatPreferencesKey("clock_scale")
+        val CLOCK_OFF_X = floatPreferencesKey("clock_off_x")
+        val CLOCK_OFF_Y = floatPreferencesKey("clock_off_y")
+        val CLOCK_SPACING = floatPreferencesKey("clock_spacing")
+        val CLOCK_ROTATION = floatPreferencesKey("clock_rotation")
+        val CLOCK_GLOW = floatPreferencesKey("clock_glow")
+        val CLOCK_STROKE_SCALE = floatPreferencesKey("clock_stroke_scale")
+        val CLOCK_DEPTH_ON = booleanPreferencesKey("clock_depth_on")
+        val CLOCK_DEPTH_STRENGTH = floatPreferencesKey("clock_depth_strength")
+        val CLOCK_DEPTH_BEHIND_SUBJECT = booleanPreferencesKey("clock_depth_behind_subject")
 
         // Lock Screen
         val LOCK_WALLPAPER = stringPreferencesKey("lock_wallpaper")
@@ -80,15 +89,28 @@ class LauncherPreferences(private val context: Context) {
         val LOCK_DEPTH_ON = booleanPreferencesKey("lock_depth_on")
         val LOCK_DEPTH_THRESHOLD = floatPreferencesKey("lock_depth_threshold")
         val LOCK_SUBJECT_TOP = floatPreferencesKey("lock_subject_top")
+        val LOCK_MASK_FEATHER = floatPreferencesKey("lock_mask_feather")
+        val LOCK_FG_OFF_X = floatPreferencesKey("lock_fg_off_x")
+        val LOCK_FG_OFF_Y = floatPreferencesKey("lock_fg_off_y")
+        val LOCK_FG_SCALE = floatPreferencesKey("lock_fg_scale")
+        val LOCK_CLOCK_H_BIAS = floatPreferencesKey("lock_clock_h_bias")
         val LOCK_CLOCK_BIAS = floatPreferencesKey("lock_clock_bias")
         val LOCK_CLOCK_SCALE = floatPreferencesKey("lock_clock_scale")
+        val LOCK_CLOCK_ROT = floatPreferencesKey("lock_clock_rot")
         val LOCK_3D_INTENSITY = floatPreferencesKey("lock_3d_intensity")
         val LOCK_CLOCK_FONT = stringPreferencesKey("lock_clock_font")
         val LOCK_CLOCK_MSG = stringPreferencesKey("lock_clock_msg")
         val LOCK_CLOCK_COLOR = longPreferencesKey("lock_clock_color")
+        val LOCK_24H = booleanPreferencesKey("lock_24h")
+        val LOCK_SHOW_DATE = booleanPreferencesKey("lock_show_date")
 
         // Interactive Companion
         val COMP_STYLE = stringPreferencesKey("comp_style")
+        val COMP_EYE_STYLE = stringPreferencesKey("comp_eye_style")
+        val COMP_ACCESSORY = stringPreferencesKey("comp_accessory")
+        val COMP_USE_CUSTOM = booleanPreferencesKey("comp_use_custom")
+        val COMP_PRIMARY = longPreferencesKey("comp_primary")
+        val COMP_SECONDARY = longPreferencesKey("comp_secondary")
         val COMP_FOLLOW_TIME = booleanPreferencesKey("comp_follow_time")
         val COMP_MANUAL_MOOD = stringPreferencesKey("comp_manual_mood")
         val COMP_TILT_SENS = floatPreferencesKey("comp_tilt_sens")
@@ -109,6 +131,29 @@ class LauncherPreferences(private val context: Context) {
         val EDGE_HANDLE_OPACITY = floatPreferencesKey("edge_handle_opacity")
         val MAGIC_CAPSULE_PAD_DP = floatPreferencesKey("magic_capsule_pad_dp")
         val HAPTIC_ON = booleanPreferencesKey("haptic_on")
+
+        // Edge Lighting+
+        val EDGE_LIGHT_ON = booleanPreferencesKey("edge_light_on")
+        val EDGE_LIGHT_OVERLAY = booleanPreferencesKey("edge_light_overlay")
+        val EDGE_LIGHT_EFFECT = stringPreferencesKey("edge_light_effect")
+        val EDGE_LIGHT_COLOR = longPreferencesKey("edge_light_color")
+        val EDGE_LIGHT_COLOR2 = longPreferencesKey("edge_light_color2")
+        val EDGE_LIGHT_RAINBOW = booleanPreferencesKey("edge_light_rainbow")
+        val EDGE_LIGHT_WIDTH = floatPreferencesKey("edge_light_width")
+        val EDGE_LIGHT_CORNER = floatPreferencesKey("edge_light_corner")
+        val EDGE_LIGHT_SPEED = floatPreferencesKey("edge_light_speed")
+        val EDGE_LIGHT_DURATION = floatPreferencesKey("edge_light_duration")
+        val EDGE_LIGHT_GLOW = floatPreferencesKey("edge_light_glow")
+        val EDGE_LIGHT_BANNER = booleanPreferencesKey("edge_light_banner")
+
+        // Interactive Extra Widgets
+        val HABIT_LABEL = stringPreferencesKey("habit_label")
+        val HABIT_COUNT = intPreferencesKey("habit_count")
+        val HABIT_TARGET = intPreferencesKey("habit_target")
+        val HABIT_COLOR = longPreferencesKey("habit_color")
+        val BATTERY_ORB_COLOR = longPreferencesKey("battery_orb_color")
+        val FOCUS_MINUTES = intPreferencesKey("focus_minutes")
+        val FOCUS_COLOR = longPreferencesKey("focus_color")
     }
 
     val moodTheme: Flow<MoodTheme> = context.prismDataStore.data.map { prefs ->
@@ -152,6 +197,15 @@ class LauncherPreferences(private val context: Context) {
             useMoodAccent = prefs[Keys.CLOCK_USE_MOOD] ?: true,
             customColorHex = prefs[Keys.CLOCK_COLOR] ?: 0xFFFFFFFF,
             clockScale = prefs[Keys.CLOCK_SCALE] ?: 1.0f,
+            offsetX = prefs[Keys.CLOCK_OFF_X] ?: 0f,
+            offsetY = prefs[Keys.CLOCK_OFF_Y] ?: 0f,
+            letterSpacingSp = prefs[Keys.CLOCK_SPACING] ?: -1.2f,
+            rotationDeg = prefs[Keys.CLOCK_ROTATION] ?: 0f,
+            glowStrength = prefs[Keys.CLOCK_GLOW] ?: 0.35f,
+            strokeWeightScale = prefs[Keys.CLOCK_STROKE_SCALE] ?: 1.0f,
+            depthEnabled = prefs[Keys.CLOCK_DEPTH_ON] ?: true,
+            depthStrength = prefs[Keys.CLOCK_DEPTH_STRENGTH] ?: 0.72f,
+            depthBehindSubject = prefs[Keys.CLOCK_DEPTH_BEHIND_SUBJECT] ?: false,
         )
     }
 
@@ -163,18 +217,31 @@ class LauncherPreferences(private val context: Context) {
             depthEnabled = prefs[Keys.LOCK_DEPTH_ON] ?: true,
             depthThreshold = prefs[Keys.LOCK_DEPTH_THRESHOLD] ?: 0.44f,
             subjectCutoutStartRatio = prefs[Keys.LOCK_SUBJECT_TOP] ?: 0.28f,
-            clockVerticalBias = prefs[Keys.LOCK_CLOCK_BIAS] ?: 0.34f,
+            maskFeather = prefs[Keys.LOCK_MASK_FEATHER] ?: 0.55f,
+            foregroundOffsetX = prefs[Keys.LOCK_FG_OFF_X] ?: 0f,
+            foregroundOffsetY = prefs[Keys.LOCK_FG_OFF_Y] ?: 0f,
+            foregroundScale = prefs[Keys.LOCK_FG_SCALE] ?: 1.0f,
+            clockHorizontalBias = prefs[Keys.LOCK_CLOCK_H_BIAS] ?: 0.50f,
+            clockVerticalBias = prefs[Keys.LOCK_CLOCK_BIAS] ?: 0.30f,
             clockScale = prefs[Keys.LOCK_CLOCK_SCALE] ?: 1.15f,
+            clockRotationDeg = prefs[Keys.LOCK_CLOCK_ROT] ?: 0f,
             clock3DIntensity = prefs[Keys.LOCK_3D_INTENSITY] ?: 0.85f,
             clockFont = enumOrDefault(prefs[Keys.LOCK_CLOCK_FONT], ClockFontChoice.OUTFIT),
             clockMessage = prefs[Keys.LOCK_CLOCK_MSG] ?: "PrismLock",
             clockColorHex = prefs[Keys.LOCK_CLOCK_COLOR] ?: 0xFFFFFFFF,
+            use24Hour = prefs[Keys.LOCK_24H] ?: false,
+            showDate = prefs[Keys.LOCK_SHOW_DATE] ?: true,
         )
     }
 
     val companionConfig: Flow<CompanionConfig> = context.prismDataStore.data.map { prefs ->
         CompanionConfig(
             style = enumOrDefault(prefs[Keys.COMP_STYLE], CompanionStyle.ORB_BUDDY),
+            eyeStyle = enumOrDefault(prefs[Keys.COMP_EYE_STYLE], com.example.models.CompanionEyeStyle.DOT),
+            accessory = enumOrDefault(prefs[Keys.COMP_ACCESSORY], com.example.models.CompanionAccessory.NONE),
+            useCustomColor = prefs[Keys.COMP_USE_CUSTOM] ?: false,
+            primaryColorHex = prefs[Keys.COMP_PRIMARY] ?: 0xFF38BDF8,
+            secondaryColorHex = prefs[Keys.COMP_SECONDARY] ?: 0xFF818CF8,
             followSystemTime = prefs[Keys.COMP_FOLLOW_TIME] ?: true,
             manualMood = enumOrDefault(prefs[Keys.COMP_MANUAL_MOOD], TimeMood.MORNING),
             tiltSensitivity = prefs[Keys.COMP_TILT_SENS] ?: 1.0f,
@@ -198,6 +265,35 @@ class LauncherPreferences(private val context: Context) {
             edgeHandleOpacity = (prefs[Keys.EDGE_HANDLE_OPACITY] ?: 0.72f).coerceIn(0.2f, 1.0f),
             extraMagicCapsuleTopDp = (prefs[Keys.MAGIC_CAPSULE_PAD_DP] ?: 0f).coerceIn(0f, 36f),
             hapticFeedback = prefs[Keys.HAPTIC_ON] ?: true,
+        )
+    }
+
+    val edgeLightingConfig: Flow<com.example.models.EdgeLightingConfig> = context.prismDataStore.data.map { prefs ->
+        com.example.models.EdgeLightingConfig(
+            enabled = prefs[Keys.EDGE_LIGHT_ON] ?: false,
+            systemOverlayEnabled = prefs[Keys.EDGE_LIGHT_OVERLAY] ?: false,
+            effect = enumOrDefault(prefs[Keys.EDGE_LIGHT_EFFECT], com.example.models.EdgeLightingEffect.GLOW_BORDER),
+            colorHex = prefs[Keys.EDGE_LIGHT_COLOR] ?: 0xFF38BDF8,
+            secondaryColorHex = prefs[Keys.EDGE_LIGHT_COLOR2] ?: 0xFFE879F9,
+            useRainbow = prefs[Keys.EDGE_LIGHT_RAINBOW] ?: false,
+            strokeWidthDp = (prefs[Keys.EDGE_LIGHT_WIDTH] ?: 6f).coerceIn(2f, 16f),
+            cornerRadiusDp = (prefs[Keys.EDGE_LIGHT_CORNER] ?: 38f).coerceIn(0f, 64f),
+            speed = (prefs[Keys.EDGE_LIGHT_SPEED] ?: 1.0f).coerceIn(0.4f, 2.5f),
+            durationSeconds = (prefs[Keys.EDGE_LIGHT_DURATION] ?: 3.5f).coerceIn(1.5f, 8.0f),
+            glowIntensity = (prefs[Keys.EDGE_LIGHT_GLOW] ?: 0.85f).coerceIn(0.2f, 1.0f),
+            showBannerPill = prefs[Keys.EDGE_LIGHT_BANNER] ?: true,
+        )
+    }
+
+    val interactiveWidgetsConfig: Flow<com.example.models.InteractiveWidgetsConfig> = context.prismDataStore.data.map { prefs ->
+        com.example.models.InteractiveWidgetsConfig(
+            habitLabel = prefs[Keys.HABIT_LABEL] ?: "Water Cups",
+            habitCount = (prefs[Keys.HABIT_COUNT] ?: 0).coerceAtLeast(0),
+            habitTarget = (prefs[Keys.HABIT_TARGET] ?: 8).coerceIn(1, 99),
+            habitColorHex = prefs[Keys.HABIT_COLOR] ?: 0xFF38BDF8,
+            batteryOrbColorHex = prefs[Keys.BATTERY_ORB_COLOR] ?: 0xFF34D399,
+            focusMinutes = (prefs[Keys.FOCUS_MINUTES] ?: 25).coerceIn(1, 90),
+            focusColorHex = prefs[Keys.FOCUS_COLOR] ?: 0xFFE879F9,
         )
     }
 
@@ -242,6 +338,15 @@ class LauncherPreferences(private val context: Context) {
             it[Keys.CLOCK_USE_MOOD] = config.useMoodAccent
             it[Keys.CLOCK_COLOR] = config.customColorHex
             it[Keys.CLOCK_SCALE] = config.clockScale
+            it[Keys.CLOCK_OFF_X] = config.offsetX
+            it[Keys.CLOCK_OFF_Y] = config.offsetY
+            it[Keys.CLOCK_SPACING] = config.letterSpacingSp
+            it[Keys.CLOCK_ROTATION] = config.rotationDeg
+            it[Keys.CLOCK_GLOW] = config.glowStrength
+            it[Keys.CLOCK_STROKE_SCALE] = config.strokeWeightScale
+            it[Keys.CLOCK_DEPTH_ON] = config.depthEnabled
+            it[Keys.CLOCK_DEPTH_STRENGTH] = config.depthStrength
+            it[Keys.CLOCK_DEPTH_BEHIND_SUBJECT] = config.depthBehindSubject
         }
     }
 
@@ -253,18 +358,31 @@ class LauncherPreferences(private val context: Context) {
             it[Keys.LOCK_DEPTH_ON] = config.depthEnabled
             it[Keys.LOCK_DEPTH_THRESHOLD] = config.depthThreshold
             it[Keys.LOCK_SUBJECT_TOP] = config.subjectCutoutStartRatio
+            it[Keys.LOCK_MASK_FEATHER] = config.maskFeather
+            it[Keys.LOCK_FG_OFF_X] = config.foregroundOffsetX
+            it[Keys.LOCK_FG_OFF_Y] = config.foregroundOffsetY
+            it[Keys.LOCK_FG_SCALE] = config.foregroundScale
+            it[Keys.LOCK_CLOCK_H_BIAS] = config.clockHorizontalBias
             it[Keys.LOCK_CLOCK_BIAS] = config.clockVerticalBias
             it[Keys.LOCK_CLOCK_SCALE] = config.clockScale
+            it[Keys.LOCK_CLOCK_ROT] = config.clockRotationDeg
             it[Keys.LOCK_3D_INTENSITY] = config.clock3DIntensity
             it[Keys.LOCK_CLOCK_FONT] = config.clockFont.name
             it[Keys.LOCK_CLOCK_MSG] = config.clockMessage
             it[Keys.LOCK_CLOCK_COLOR] = config.clockColorHex
+            it[Keys.LOCK_24H] = config.use24Hour
+            it[Keys.LOCK_SHOW_DATE] = config.showDate
         }
     }
 
     suspend fun setCompanionConfig(config: CompanionConfig) {
         context.prismDataStore.edit {
             it[Keys.COMP_STYLE] = config.style.name
+            it[Keys.COMP_EYE_STYLE] = config.eyeStyle.name
+            it[Keys.COMP_ACCESSORY] = config.accessory.name
+            it[Keys.COMP_USE_CUSTOM] = config.useCustomColor
+            it[Keys.COMP_PRIMARY] = config.primaryColorHex
+            it[Keys.COMP_SECONDARY] = config.secondaryColorHex
             it[Keys.COMP_FOLLOW_TIME] = config.followSystemTime
             it[Keys.COMP_MANUAL_MOOD] = config.manualMood.name
             it[Keys.COMP_TILT_SENS] = config.tiltSensitivity
@@ -288,6 +406,35 @@ class LauncherPreferences(private val context: Context) {
             it[Keys.EDGE_HANDLE_OPACITY] = config.edgeHandleOpacity.coerceIn(0.2f, 1.0f)
             it[Keys.MAGIC_CAPSULE_PAD_DP] = config.extraMagicCapsuleTopDp.coerceIn(0f, 36f)
             it[Keys.HAPTIC_ON] = config.hapticFeedback
+        }
+    }
+
+    suspend fun setEdgeLightingConfig(config: com.example.models.EdgeLightingConfig) {
+        context.prismDataStore.edit {
+            it[Keys.EDGE_LIGHT_ON] = config.enabled
+            it[Keys.EDGE_LIGHT_OVERLAY] = config.systemOverlayEnabled
+            it[Keys.EDGE_LIGHT_EFFECT] = config.effect.name
+            it[Keys.EDGE_LIGHT_COLOR] = config.colorHex
+            it[Keys.EDGE_LIGHT_COLOR2] = config.secondaryColorHex
+            it[Keys.EDGE_LIGHT_RAINBOW] = config.useRainbow
+            it[Keys.EDGE_LIGHT_WIDTH] = config.strokeWidthDp
+            it[Keys.EDGE_LIGHT_CORNER] = config.cornerRadiusDp
+            it[Keys.EDGE_LIGHT_SPEED] = config.speed
+            it[Keys.EDGE_LIGHT_DURATION] = config.durationSeconds
+            it[Keys.EDGE_LIGHT_GLOW] = config.glowIntensity
+            it[Keys.EDGE_LIGHT_BANNER] = config.showBannerPill
+        }
+    }
+
+    suspend fun setInteractiveWidgetsConfig(config: com.example.models.InteractiveWidgetsConfig) {
+        context.prismDataStore.edit {
+            it[Keys.HABIT_LABEL] = config.habitLabel
+            it[Keys.HABIT_COUNT] = config.habitCount
+            it[Keys.HABIT_TARGET] = config.habitTarget
+            it[Keys.HABIT_COLOR] = config.habitColorHex
+            it[Keys.BATTERY_ORB_COLOR] = config.batteryOrbColorHex
+            it[Keys.FOCUS_MINUTES] = config.focusMinutes
+            it[Keys.FOCUS_COLOR] = config.focusColorHex
         }
     }
 

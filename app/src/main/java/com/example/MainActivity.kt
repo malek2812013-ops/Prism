@@ -41,10 +41,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
 import com.example.models.InstalledApp
 import com.example.ui.PrismLockViewModel
+import com.example.ui.components.EdgeLightingOverlay
 import com.example.ui.screens.AiIconGeneratorScreen
 import com.example.ui.screens.AppDrawerScreen
 import com.example.ui.screens.ClockCreatorScreen
 import com.example.ui.screens.CompanionStudioScreen
+import com.example.ui.screens.EdgeLightingScreen
 import com.example.ui.screens.HandwritingFontScreen
 import com.example.ui.screens.HomeLauncherScreen
 import com.example.ui.screens.HomeUpScreen
@@ -95,6 +97,8 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val toastMsg by viewModel.toastMessage.collectAsStateWithLifecycle()
     val homeUp by viewModel.homeUpConfig.collectAsStateWithLifecycle()
+    val edgeConfig by viewModel.edgeLightingConfig.collectAsStateWithLifecycle()
+    val activeEdgeEvent by viewModel.activeEdgeEvent.collectAsStateWithLifecycle()
 
     LifecycleResumeEffect(Unit) {
         viewModel.refreshInstalledApps()
@@ -254,6 +258,10 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
                         viewModel = viewModel,
                         onBack = { activeSubScreen = null }
                     )
+                    StudioDestination.EDGE_LIGHTING -> EdgeLightingScreen(
+                        viewModel = viewModel,
+                        onBack = { activeSubScreen = null }
+                    )
                     StudioDestination.HONOR_GUARD -> HonorGuardScreen(
                         viewModel = viewModel,
                         onBack = { activeSubScreen = null }
@@ -261,6 +269,13 @@ private fun PrismLockRoot(viewModel: PrismLockViewModel) {
                     null -> Unit
                 }
             }
+
+            // Global live Edge Lighting+ overlay (triggers on incoming notifications & Test button)
+            EdgeLightingOverlay(
+                config = edgeConfig,
+                activeEvent = activeEdgeEvent,
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -54,9 +56,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -98,17 +103,24 @@ import com.example.models.FolderPageStyle
 import com.example.models.HomeGestureAction
 import com.example.models.HomeItemType
 import com.example.models.HomeSlotItem
+import com.example.models.IconPackStyle
 import com.example.models.InstalledApp
+import com.example.models.InteractiveWidgetsConfig
 import com.example.models.LauncherFolder
+import com.example.models.MoodTheme
 import com.example.models.WallpaperPreset
 import com.example.ui.PrismLockViewModel
 import com.example.ui.components.AppIconTile
+import com.example.ui.components.BatteryOrbWidget
 import com.example.ui.components.CustomizableWidgetCard
+import com.example.ui.components.FocusTimerWidget
 import com.example.ui.components.FolderCustomizerSheet
 import com.example.ui.components.FolderOverlay
 import com.example.ui.components.FolderPageIcon
 import com.example.ui.components.GlassChip
+import com.example.ui.components.HabitCounterWidget
 import com.example.ui.components.InteractiveCompanionWidget
+import com.example.ui.components.StableOutlinedTextField
 import com.example.ui.components.StyledClockDisplay
 import com.example.ui.theme.LocalMoodTheme
 
@@ -142,12 +154,17 @@ fun HomeLauncherScreen(
     val widgetBgConfig by viewModel.widgetBgConfig.collectAsStateWithLifecycle()
     val clockConfig by viewModel.clockConfig.collectAsStateWithLifecycle()
     val companionConfig by viewModel.companionConfig.collectAsStateWithLifecycle()
+    val interactiveWidgets by viewModel.interactiveWidgetsConfig.collectAsStateWithLifecycle()
     val lockConfig by viewModel.lockScreenConfig.collectAsStateWithLifecycle()
     val homeUp by viewModel.homeUpConfig.collectAsStateWithLifecycle()
     val honorHealth by viewModel.honorHealth.collectAsStateWithLifecycle()
     val glyphs by viewModel.handwritingGlyphs.collectAsStateWithLifecycle()
     val splitPairs by viewModel.splitPairs.collectAsStateWithLifecycle()
     val tilt by viewModel.tiltState.collectAsStateWithLifecycle()
+
+    val isPaperInk = mood == MoodTheme.INK_FOUNTAIN
+    val homeInk = if (isPaperInk) mood.onSurface else Color.White
+    val topPillBg = if (isPaperInk) mood.surfaceElevated.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.28f)
 
     val homeRows = homeUp.homeRows.coerceIn(4, 7)
     val homeCols = homeUp.homeCols.coerceIn(3, 6)
@@ -216,39 +233,65 @@ fun HomeLauncherScreen(
                 }
             }
     ) {
-        // Full-bleed parallax wallpaper
-        AsyncImage(
-            model = if (lockConfig.wallpaperPreset == WallpaperPreset.CUSTOM_PHOTO && !lockConfig.customWallpaperUri.isNullOrBlank()) {
-                android.net.Uri.parse(lockConfig.customWallpaperUri)
-            } else wallpaperRes,
-            contentDescription = null,
-            placeholder = previewPainter,
-            error = previewPainter,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = 1.07f
-                    scaleY = 1.07f
-                    translationX = -tilt.tiltX * 12.dp.toPx()
-                    translationY = -tilt.tiltY * 12.dp.toPx()
-                }
-        )
-
-        // Subtle dark readability scrim (preserves wallpaper beauty)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.28f),
-                            Color.Black.copy(alpha = 0.14f),
-                            Color.Black.copy(alpha = 0.44f)
+        // Full-bleed parallax wallpaper OR tactile cotton-paper canvas for Fountain Ink theme
+        if (isPaperInk) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                mood.surface,
+                                mood.background,
+                                mood.surfaceElevated
+                            )
                         )
                     )
-                )
-        )
+            )
+            // Subtle warm fountain-ink paper vignette
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color.Transparent, mood.onSurface.copy(alpha = 0.04f))
+                        )
+                    )
+            )
+        } else {
+            AsyncImage(
+                model = if (lockConfig.wallpaperPreset == WallpaperPreset.CUSTOM_PHOTO && !lockConfig.customWallpaperUri.isNullOrBlank()) {
+                    android.net.Uri.parse(lockConfig.customWallpaperUri)
+                } else wallpaperRes,
+                contentDescription = null,
+                placeholder = previewPainter,
+                error = previewPainter,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 1.07f
+                        scaleY = 1.07f
+                        translationX = -tilt.tiltX * 12.dp.toPx()
+                        translationY = -tilt.tiltY * 12.dp.toPx()
+                    }
+            )
+
+            // Subtle dark readability scrim (preserves wallpaper beauty)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.28f),
+                                Color.Black.copy(alpha = 0.14f),
+                                Color.Black.copy(alpha = 0.44f)
+                            )
+                        )
+                    )
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -288,130 +331,139 @@ fun HomeLauncherScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DiscreetTopIcon(Icons.Default.Lock, "Lock Studio", onOpenLockStudio, "top_lock_studio")
-                    DiscreetTopIcon(Icons.Default.AutoAwesome, "Prism Studio", onOpenStudioHub, "top_studio_hub")
+                    DiscreetTopIcon(Icons.Default.Lock, "Lock Studio", onOpenLockStudio, "top_lock_studio", topPillBg, homeInk)
+                    DiscreetTopIcon(Icons.Default.AutoAwesome, "Prism Studio", onOpenStudioHub, "top_studio_hub", topPillBg, homeInk)
                     DiscreetTopIcon(
                         if (editMode) Icons.Default.Check else Icons.Default.Edit,
                         "Edit ${homeRows}x${homeCols} page",
                         { editMode = !editMode },
-                        "top_edit_home"
+                        "top_edit_home",
+                        topPillBg,
+                        homeInk
                     )
-                    DiscreetTopIcon(Icons.Default.Settings, "Launcher settings", { showSettingsSheet = true }, "home_settings_button")
+                    DiscreetTopIcon(Icons.Default.Settings, "Launcher settings", { showSettingsSheet = true }, "home_settings_button", topPillBg, homeInk)
                 }
             }
 
-            // EMPTY-BY-DEFAULT CUSTOMIZABLE HOME PAGE GRID (default 6x4)
+            // EMPTY-BY-DEFAULT CUSTOMIZABLE 2D HOME PAGE GRID (supports resizable widgets across cols AND rows!)
             val pageItems = remember(homeItems) { homeItems.filter { !it.isDock } }
-            val occupiedCells = remember(pageItems, homeCols) {
+            val occupiedCells = remember(pageItems, homeRows, homeCols) {
                 buildSet {
                     pageItems.forEach { item ->
-                        for (c in item.col until (item.col + item.spanCols).coerceAtMost(homeCols)) {
-                            add(item.row to c)
+                        for (r in item.row until (item.row + item.spanRows).coerceAtMost(homeRows)) {
+                            for (c in item.col until (item.col + item.spanCols).coerceAtMost(homeCols)) {
+                                add(r to c)
+                            }
                         }
                     }
                 }
             }
 
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
                     .testTag("home_6x4_grid")
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    for (r in 0 until homeRows) {
-                        Row(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            var c = 0
-                            while (c < homeCols) {
-                                val placed = pageItems.firstOrNull { it.row == r && it.col == c }
-                                if (placed != null) {
-                                    val span = placed.spanCols.coerceIn(1, homeCols - c)
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(span.toFloat())
-                                            .fillMaxSize()
-                                            .padding(4.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        PlacedHomeItemView(
-                                            item = placed,
-                                            appMap = appMap,
-                                            folderMap = folderMap,
-                                            drawerConfig = drawerConfig,
-                                            widgetBgConfig = widgetBgConfig,
-                                            clockConfig = clockConfig,
-                                            companionConfig = companionConfig,
-                                            glyphs = glyphs,
-                                            suggestedApps = suggestedApps,
-                                            splitPairs = splitPairs,
-                                            allApps = allApps,
-                                            tilt = tilt,
-                                            editMode = editMode,
-                                            viewModel = viewModel,
-                                            onOpenFolder = { f ->
-                                                if (editMode) editingFolder = f else openFolder = f
-                                            },
-                                            onOpenLockStudio = onOpenLockStudio,
-                                            onOpenStudioHub = onOpenStudioHub,
-                                            onOpenClockCreator = onOpenClockCreator,
-                                            onOpenWidgetCustomizer = onOpenWidgetCustomizer,
-                                            onOpenCompanionStudio = onOpenCompanionStudio,
-                                            onOpenMultiStar = onOpenMultiStar,
-                                            onEnterEditMode = { editMode = true },
-                                            onRemove = {
-                                                if (placed.itemType == HomeItemType.FOLDER && placed.folderId != null) {
-                                                    viewModel.deleteFolder(placed.folderId)
-                                                } else {
-                                                    viewModel.removeHomeItem(placed.id)
-                                                }
-                                            }
-                                        )
-                                    }
-                                    c += span
-                                } else if ((r to c) !in occupiedCells) {
-                                    val slotRow = r
-                                    val slotCol = c
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxSize()
-                                            .padding(4.dp)
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .then(
-                                                if (editMode) {
-                                                    Modifier
-                                                        .background(Color.White.copy(alpha = 0.08f))
-                                                        .clickable { targetSlotToAdd = SlotTarget(slotRow, slotCol, isDock = false) }
-                                                } else {
-                                                    Modifier.combinedClickable(
-                                                        onClick = {},
-                                                        onDoubleClick = { performGestureAction(homeUp.doubleTapAction) },
-                                                        onLongClick = { targetSlotToAdd = SlotTarget(slotRow, slotCol, isDock = false) }
-                                                    )
-                                                }
-                                            )
-                                            .testTag("home_slot_${r}_${c}"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
+                val cellW = maxWidth / homeCols
+                val cellH = maxHeight / homeRows
+
+                // Empty slots layer
+                for (r in 0 until homeRows) {
+                    for (c in 0 until homeCols) {
+                        if ((r to c) !in occupiedCells) {
+                            val slotRow = r
+                            val slotCol = c
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = cellW * c, y = cellH * r)
+                                    .size(width = cellW, height = cellH)
+                                    .padding(4.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .then(
                                         if (editMode) {
-                                            Icon(
-                                                Icons.Default.Add,
-                                                contentDescription = "Add item at row ${r + 1}, col ${c + 1}",
-                                                tint = Color.White.copy(alpha = 0.55f),
-                                                modifier = Modifier.size(20.dp)
+                                            Modifier
+                                                .background(homeInk.copy(alpha = 0.08f))
+                                                .clickable { targetSlotToAdd = SlotTarget(slotRow, slotCol, isDock = false) }
+                                        } else {
+                                            Modifier.combinedClickable(
+                                                onClick = {},
+                                                onDoubleClick = { performGestureAction(homeUp.doubleTapAction) },
+                                                onLongClick = { targetSlotToAdd = SlotTarget(slotRow, slotCol, isDock = false) }
                                             )
                                         }
-                                    }
-                                    c++
-                                } else {
-                                    c++
+                                    )
+                                    .testTag("home_slot_${r}_${c}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (editMode) {
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = "Add item at row ${r + 1}, col ${c + 1}",
+                                        tint = homeInk.copy(alpha = 0.55f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }
+                    }
+                }
+
+                // Placed items & 2D resizable widgets layer
+                pageItems.forEach { placed ->
+                    val safeRow = placed.row.coerceIn(0, (homeRows - 1).coerceAtLeast(0))
+                    val safeCol = placed.col.coerceIn(0, (homeCols - 1).coerceAtLeast(0))
+                    val safeSpanCols = placed.spanCols.coerceIn(1, homeCols - safeCol)
+                    val safeSpanRows = placed.spanRows.coerceIn(1, homeRows - safeRow)
+                    Box(
+                        modifier = Modifier
+                            .offset(x = cellW * safeCol, y = cellH * safeRow)
+                            .size(width = cellW * safeSpanCols, height = cellH * safeSpanRows)
+                            .padding(4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PlacedHomeItemView(
+                            item = placed,
+                            appMap = appMap,
+                            folderMap = folderMap,
+                            drawerConfig = drawerConfig,
+                            widgetBgConfig = widgetBgConfig,
+                            clockConfig = clockConfig,
+                            companionConfig = companionConfig,
+                            interactiveWidgets = interactiveWidgets,
+                            lockConfig = lockConfig,
+                            glyphs = glyphs,
+                            suggestedApps = suggestedApps,
+                            splitPairs = splitPairs,
+                            allApps = allApps,
+                            tilt = tilt,
+                            editMode = editMode,
+                            homeRows = homeRows,
+                            homeCols = homeCols,
+                            labelColor = homeInk,
+                            viewModel = viewModel,
+                            onOpenFolder = { f ->
+                                if (editMode) editingFolder = f else openFolder = f
+                            },
+                            onOpenLockStudio = onOpenLockStudio,
+                            onOpenStudioHub = onOpenStudioHub,
+                            onOpenClockCreator = onOpenClockCreator,
+                            onOpenWidgetCustomizer = onOpenWidgetCustomizer,
+                            onOpenCompanionStudio = onOpenCompanionStudio,
+                            onOpenMultiStar = onOpenMultiStar,
+                            onEnterEditMode = { editMode = true },
+                            onResize = { newCols, newRows ->
+                                viewModel.resizeHomeItem(placed, newCols, newRows)
+                            },
+                            onRemove = {
+                                if (placed.itemType == HomeItemType.FOLDER && placed.folderId != null) {
+                                    viewModel.deleteFolder(placed.folderId)
+                                } else {
+                                    viewModel.removeHomeItem(placed.id)
+                                }
+                            }
+                        )
                     }
                 }
 
@@ -425,7 +477,7 @@ fun HomeLauncherScreen(
                     Text(
                         text = "Long-press anywhere to add apps, folders or widgets\nSwipe up for App Drawer",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.42f),
+                        color = homeInk.copy(alpha = 0.50f),
                         textAlign = TextAlign.Center
                     )
                 }
@@ -443,7 +495,7 @@ fun HomeLauncherScreen(
                 Icon(
                     Icons.Default.KeyboardArrowUp,
                     contentDescription = "Swipe up for App Drawer",
-                    tint = Color.White.copy(alpha = 0.65f),
+                    tint = homeInk.copy(alpha = 0.65f),
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -451,14 +503,14 @@ fun HomeLauncherScreen(
             // EMPTY-BY-DEFAULT BOTTOM DOCK BAR (3-5 customizable slots & Good Lock styles)
             val dockItems = remember(homeItems) { homeItems.filter { it.isDock } }
             val dockBgColor = when (homeUp.dockStyle) {
-                DockStyle.GLASS -> Color.Black.copy(alpha = 0.34f)
-                DockStyle.SOLID -> mood.surface.copy(alpha = 0.94f)
-                DockStyle.TRANSLUCENT -> mood.primary.copy(alpha = 0.14f)
+                DockStyle.GLASS -> if (isPaperInk) mood.surfaceElevated.copy(alpha = 0.72f) else Color.Black.copy(alpha = 0.34f)
+                DockStyle.SOLID -> mood.surface.copy(alpha = 0.96f)
+                DockStyle.TRANSLUCENT -> mood.primary.copy(alpha = if (isPaperInk) 0.10f else 0.14f)
                 DockStyle.INVISIBLE -> Color.Transparent
             }
             val dockBorder = when (homeUp.dockStyle) {
-                DockStyle.INVISIBLE -> if (editMode) BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)) else null
-                else -> BorderStroke(1.dp, Color.White.copy(alpha = if (editMode) 0.32f else 0.14f))
+                DockStyle.INVISIBLE -> if (editMode) BorderStroke(1.dp, homeInk.copy(alpha = 0.25f)) else null
+                else -> BorderStroke(1.dp, homeInk.copy(alpha = if (editMode) 0.32f else 0.16f))
             }
             Surface(
                 shape = RoundedCornerShape(30.dp),
@@ -486,7 +538,7 @@ fun HomeLauncherScreen(
                                     if (placed == null) {
                                         if (editMode) {
                                             Modifier
-                                                .background(Color.White.copy(alpha = 0.09f))
+                                                .background(homeInk.copy(alpha = 0.09f))
                                                 .clickable { targetSlotToAdd = SlotTarget(0, col, isDock = true) }
                                         } else {
                                             Modifier.combinedClickable(
@@ -508,6 +560,8 @@ fun HomeLauncherScreen(
                                     widgetBgConfig = widgetBgConfig,
                                     clockConfig = clockConfig,
                                     companionConfig = companionConfig,
+                                    interactiveWidgets = interactiveWidgets,
+                                    lockConfig = lockConfig,
                                     glyphs = glyphs,
                                     suggestedApps = suggestedApps,
                                     splitPairs = splitPairs,
@@ -515,6 +569,9 @@ fun HomeLauncherScreen(
                                     tilt = tilt,
                                     editMode = editMode,
                                     isDockItem = true,
+                                    homeRows = homeRows,
+                                    homeCols = homeCols,
+                                    labelColor = homeInk,
                                     viewModel = viewModel,
                                     onOpenFolder = { f -> if (editMode) editingFolder = f else openFolder = f },
                                     onOpenLockStudio = onOpenLockStudio,
@@ -524,6 +581,7 @@ fun HomeLauncherScreen(
                                     onOpenCompanionStudio = onOpenCompanionStudio,
                                     onOpenMultiStar = onOpenMultiStar,
                                     onEnterEditMode = { editMode = true },
+                                    onResize = { _, _ -> },
                                     onRemove = {
                                         if (placed.itemType == HomeItemType.FOLDER && placed.folderId != null) {
                                             viewModel.deleteFolder(placed.folderId)
@@ -533,7 +591,7 @@ fun HomeLauncherScreen(
                                     }
                                 )
                             } else if (editMode) {
-                                Icon(Icons.Default.Add, contentDescription = "Add to dock", tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Add, contentDescription = "Add to dock", tint = homeInk.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
                             }
                         }
                     }
@@ -598,6 +656,9 @@ fun HomeLauncherScreen(
             allApps = allApps,
             defaultFolderLayout = homeUp.defaultFolderLayout,
             homeCols = homeCols,
+            packStyle = drawerConfig.iconPackStyle,
+            clockDepthBehindSubject = clockConfig.depthBehindSubject,
+            viewModel = viewModel,
             onDismiss = { targetSlotToAdd = null },
             onPickApp = { app ->
                 viewModel.placeAppAt(slot.row, slot.col, slot.isDock, app.packageName)
@@ -615,8 +676,8 @@ fun HomeLauncherScreen(
                 )
                 targetSlotToAdd = null
             },
-            onPickWidget = { type, span ->
-                viewModel.placeWidgetAt(slot.row, slot.col, type, span)
+            onPickWidget = { type, spanCols, spanRows ->
+                viewModel.placeWidgetAt(slot.row, slot.col, type, spanCols, spanRows)
                 targetSlotToAdd = null
             }
         )
@@ -628,6 +689,8 @@ fun HomeLauncherScreen(
         FolderCustomizerSheet(
             folder = fresh,
             allApps = allApps,
+            viewModel = viewModel,
+            packStyle = drawerConfig.iconPackStyle,
             onDismiss = { editingFolder = null },
             onSave = { updated ->
                 viewModel.updateFolder(updated)
@@ -729,16 +792,29 @@ private fun DiscreetTopIcon(
     description: String,
     onClick: () -> Unit,
     tag: String,
+    bgColor: Color = Color.Black.copy(alpha = 0.28f),
+    tintColor: Color = Color.White.copy(alpha = 0.88f),
 ) {
     Surface(
         shape = CircleShape,
-        color = Color.Black.copy(alpha = 0.28f),
+        color = bgColor,
         modifier = Modifier.testTag(tag)
     ) {
         IconButton(onClick = onClick) {
-            Icon(icon, contentDescription = description, tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = description, tint = tintColor, modifier = Modifier.size(20.dp))
         }
     }
+}
+
+private fun HomeItemType.isWidget(): Boolean = when (this) {
+    HomeItemType.WIDGET_CLOCK,
+    HomeItemType.WIDGET_COMPANION,
+    HomeItemType.WIDGET_SUGGESTED,
+    HomeItemType.WIDGET_SPLIT_PAIRS,
+    HomeItemType.WIDGET_BATTERY_ORB,
+    HomeItemType.WIDGET_FOCUS_TIMER,
+    HomeItemType.WIDGET_HABIT_COUNTER -> true
+    else -> false
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -751,6 +827,8 @@ private fun PlacedHomeItemView(
     widgetBgConfig: com.example.models.WidgetBgConfig,
     clockConfig: com.example.models.ClockConfig,
     companionConfig: com.example.models.CompanionConfig,
+    interactiveWidgets: InteractiveWidgetsConfig,
+    lockConfig: com.example.models.LockScreenConfig,
     glyphs: Map<Char, List<com.example.models.GlyphStroke>>,
     suggestedApps: List<InstalledApp>,
     splitPairs: List<com.example.models.SplitAppPair>,
@@ -758,6 +836,9 @@ private fun PlacedHomeItemView(
     tilt: com.example.sensors.TiltState,
     editMode: Boolean,
     isDockItem: Boolean = false,
+    homeRows: Int,
+    homeCols: Int,
+    labelColor: Color,
     viewModel: PrismLockViewModel,
     onOpenFolder: (LauncherFolder) -> Unit,
     onOpenLockStudio: () -> Unit,
@@ -767,6 +848,7 @@ private fun PlacedHomeItemView(
     onOpenCompanionStudio: () -> Unit,
     onOpenMultiStar: () -> Unit,
     onEnterEditMode: () -> Unit,
+    onResize: (Int, Int) -> Unit,
     onRemove: () -> Unit,
 ) {
     val mood = LocalMoodTheme.current
@@ -797,7 +879,7 @@ private fun PlacedHomeItemView(
                         Text(
                             text = app.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
+                            color = labelColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -830,7 +912,7 @@ private fun PlacedHomeItemView(
                         Text(
                             text = folder.name,
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
+                            color = labelColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -841,12 +923,18 @@ private fun PlacedHomeItemView(
             HomeItemType.WIDGET_CLOCK -> {
                 CustomizableWidgetCard(
                     config = widgetBgConfig,
-                    modifier = Modifier.combinedClickable(
+                    modifier = Modifier.fillMaxSize().combinedClickable(
                         onClick = { if (!editMode) onOpenClockCreator() },
                         onLongClick = onEnterEditMode
                     )
                 ) {
-                    StyledClockDisplay(config = clockConfig, handwritingGlyphs = glyphs)
+                    StyledClockDisplay(
+                        config = clockConfig,
+                        handwritingGlyphs = glyphs,
+                        tilt = tilt,
+                        lockConfig = lockConfig,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
 
@@ -919,6 +1007,47 @@ private fun PlacedHomeItemView(
                 }
             }
 
+            HomeItemType.WIDGET_BATTERY_ORB -> {
+                CustomizableWidgetCard(
+                    config = widgetBgConfig,
+                    modifier = Modifier.fillMaxSize().combinedClickable(
+                        onClick = { if (!editMode) onOpenCompanionStudio() },
+                        onLongClick = onEnterEditMode
+                    )
+                ) {
+                    BatteryOrbWidget(config = interactiveWidgets, tilt = tilt)
+                }
+            }
+
+            HomeItemType.WIDGET_FOCUS_TIMER -> {
+                CustomizableWidgetCard(
+                    config = widgetBgConfig,
+                    modifier = Modifier.fillMaxSize().combinedClickable(
+                        onClick = { if (!editMode) onOpenCompanionStudio() },
+                        onLongClick = onEnterEditMode
+                    )
+                ) {
+                    FocusTimerWidget(config = interactiveWidgets)
+                }
+            }
+
+            HomeItemType.WIDGET_HABIT_COUNTER -> {
+                CustomizableWidgetCard(
+                    config = widgetBgConfig,
+                    modifier = Modifier.fillMaxSize().combinedClickable(
+                        onClick = { if (!editMode) onOpenCompanionStudio() },
+                        onLongClick = onEnterEditMode
+                    )
+                ) {
+                    HabitCounterWidget(
+                        config = interactiveWidgets,
+                        onIncrement = { viewModel.updateInteractiveWidgetsConfig { it.copy(habitCount = (it.habitCount + 1).coerceAtMost(999)) } },
+                        onDecrement = { viewModel.updateInteractiveWidgetsConfig { it.copy(habitCount = (it.habitCount - 1).coerceAtLeast(0)) } },
+                        onReset = { viewModel.updateInteractiveWidgetsConfig { it.copy(habitCount = 0) } }
+                    )
+                }
+            }
+
             HomeItemType.SHORTCUT_LOCK -> {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -930,7 +1059,7 @@ private fun PlacedHomeItemView(
                     ) {
                         Icon(Icons.Default.Lock, contentDescription = "Lock Studio", tint = mood.primary)
                     }
-                    if (!isDockItem) Text("Lock", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    if (!isDockItem) Text("Lock", style = MaterialTheme.typography.labelSmall, color = labelColor)
                 }
             }
 
@@ -945,7 +1074,81 @@ private fun PlacedHomeItemView(
                     ) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = "Studio", tint = mood.secondary)
                     }
-                    if (!isDockItem) Text("Studio", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    if (!isDockItem) Text("Studio", style = MaterialTheme.typography.labelSmall, color = labelColor)
+                }
+            }
+        }
+
+        // Widget resize controls in Edit Mode (supports growing/shrinking width & height!)
+        if (editMode && !isDockItem && item.itemType.isWidget()) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = mood.surface.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, mood.primary.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                ) {
+                    val canShrinkW = item.spanCols > 1
+                    val canGrowW = item.spanCols < homeCols
+                    val canShrinkH = item.spanRows > 1
+                    val canGrowH = item.spanRows < homeRows.coerceAtMost(4)
+                    if (canShrinkW) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable { onResize(item.spanCols - 1, item.spanRows) }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("W-", style = MaterialTheme.typography.labelSmall, color = mood.onSurface)
+                        }
+                    }
+                    if (canGrowW) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable { onResize(item.spanCols + 1, item.spanRows) }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("W+", style = MaterialTheme.typography.labelSmall, color = mood.primary)
+                        }
+                    }
+                    if (item.spanCols >= 2) {
+                        Text("${item.spanCols}×${item.spanRows}", style = MaterialTheme.typography.labelSmall, color = mood.onSurfaceMuted)
+                    }
+                    if (canShrinkH) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable { onResize(item.spanCols, item.spanRows - 1) }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("H-", style = MaterialTheme.typography.labelSmall, color = mood.onSurface)
+                        }
+                    }
+                    if (canGrowH) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable { onResize(item.spanCols, item.spanRows + 1) }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("H+", style = MaterialTheme.typography.labelSmall, color = mood.primary)
+                        }
+                    }
                 }
             }
         }
@@ -974,20 +1177,27 @@ private fun AddToSlotSheet(
     allApps: List<InstalledApp>,
     defaultFolderLayout: FolderOpenLayout,
     homeCols: Int,
+    packStyle: IconPackStyle,
+    clockDepthBehindSubject: Boolean,
+    viewModel: PrismLockViewModel,
     onDismiss: () -> Unit,
     onPickApp: (InstalledApp) -> Unit,
     onCreateFolder: (String, FolderOpenLayout, FolderPageStyle, List<String>) -> Unit,
-    onPickWidget: (HomeItemType, Int) -> Unit,
+    onPickWidget: (HomeItemType, Int, Int) -> Unit,
 ) {
     val mood = LocalMoodTheme.current
     var tab by remember { mutableStateOf(0) } // 0: App, 1: Folder, 2: Widget
     var folderName by remember { mutableStateOf("") }
     var appQuery by remember { mutableStateOf("") }
+    var folderAppQuery by remember { mutableStateOf("") }
     var openLayout by remember(defaultFolderLayout) { mutableStateOf(defaultFolderLayout) }
     var pageStyle by remember { mutableStateOf(FolderPageStyle.MINI_GRID) }
     var pickedForFolder by remember { mutableStateOf(setOf<String>()) }
     val filteredApps = remember(allApps, appQuery) {
         if (appQuery.isBlank()) allApps else allApps.filter { it.label.contains(appQuery, ignoreCase = true) }
+    }
+    val filteredFolderApps = remember(allApps, folderAppQuery) {
+        if (folderAppQuery.isBlank()) allApps else allApps.filter { it.label.contains(folderAppQuery, ignoreCase = true) }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = mood.surface) {
@@ -1011,16 +1221,15 @@ private fun AddToSlotSheet(
 
             when (tab) {
                 0 -> {
-                    OutlinedTextField(
+                    StableOutlinedTextField(
                         value = appQuery,
                         onValueChange = { appQuery = it },
-                        placeholder = { Text("Search apps...") },
+                        placeholder = "Search apps...",
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().height(280.dp),
+                        modifier = Modifier.fillMaxWidth().height(300.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         items(filteredApps, key = { it.packageName }) { app ->
@@ -1029,21 +1238,36 @@ private fun AddToSlotSheet(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable { onPickApp(app) }
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(app.label, style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
+                                AppIconTile(
+                                    app = app,
+                                    shapeType = com.example.models.IconShapeType.SQUIRCLE,
+                                    packStyle = packStyle,
+                                    size = 40.dp,
+                                    loadSystemIcon = { viewModel.loadAppIcon(it) },
+                                    loadCustomFile = { viewModel.loadCustomIconFile(it) }
+                                )
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = mood.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
                 }
 
                 1 -> {
-                    OutlinedTextField(
+                    StableOutlinedTextField(
                         value = folderName,
-                        onValueChange = { folderName = it.take(18) },
-                        label = { Text("Folder name (e.g., Social)") },
-                        singleLine = true,
+                        onValueChange = { folderName = it },
+                        label = "Folder name (e.g., Social)",
+                        maxLength = 18,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text("Open style", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
@@ -1058,17 +1282,52 @@ private fun AddToSlotSheet(
                             GlassChip(st.displayName, selected = pageStyle == st, onClick = { pageStyle = st })
                         }
                     }
-                    Text("Apps inside (${pickedForFolder.size})", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(allApps, key = { it.packageName }) { app ->
+                    Text("Pick apps (${pickedForFolder.size} selected)", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                    StableOutlinedTextField(
+                        value = folderAppQuery,
+                        onValueChange = { folderAppQuery = it },
+                        placeholder = "Search apps for folder...",
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().height(200.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(filteredFolderApps, key = { it.packageName }) { app ->
                             val sel = app.packageName in pickedForFolder
-                            GlassChip(
-                                label = app.label,
-                                selected = sel,
-                                onClick = {
-                                    pickedForFolder = if (sel) pickedForFolder - app.packageName else pickedForFolder + app.packageName
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (sel) mood.primary.copy(alpha = 0.16f) else Color.Transparent)
+                                    .clickable {
+                                        pickedForFolder = if (sel) pickedForFolder - app.packageName else pickedForFolder + app.packageName
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                AppIconTile(
+                                    app = app,
+                                    shapeType = com.example.models.IconShapeType.SQUIRCLE,
+                                    packStyle = packStyle,
+                                    size = 38.dp,
+                                    loadSystemIcon = { viewModel.loadAppIcon(it) },
+                                    loadCustomFile = { viewModel.loadCustomIconFile(it) }
+                                )
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = mood.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (sel) {
+                                    Icon(Icons.Default.Check, contentDescription = "Selected", tint = mood.primary)
                                 }
-                            )
+                            }
                         }
                     }
                     Button(
@@ -1083,17 +1342,45 @@ private fun AddToSlotSheet(
                 }
 
                 2 -> {
-                    WidgetChoiceRow("Custom Clock Widget", "Your animated clock & handwriting font", Icons.Default.Schedule) {
-                        onPickWidget(HomeItemType.WIDGET_CLOCK, homeCols)
-                    }
-                    WidgetChoiceRow("Interactive Companion", "Leans with phone tilt & time mood", Icons.Default.Face) {
-                        onPickWidget(HomeItemType.WIDGET_COMPANION, homeCols)
-                    }
-                    WidgetChoiceRow("Smart Suggested Apps", "Learns your top apps by hour", Icons.Default.Widgets) {
-                        onPickWidget(HomeItemType.WIDGET_SUGGESTED, homeCols)
-                    }
-                    WidgetChoiceRow("Honor Split Pairs Bar", "One-tap adjacent multitasking", Icons.Default.Splitscreen) {
-                        onPickWidget(HomeItemType.WIDGET_SPLIT_PAIRS, homeCols)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().height(340.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            WidgetChoiceRow("Custom Clock Widget", "3D depth effect, tilt, behind-subject & handwriting", Icons.Default.Schedule) {
+                                onPickWidget(HomeItemType.WIDGET_CLOCK, homeCols, if (clockDepthBehindSubject) 2 else 1)
+                            }
+                        }
+                        item {
+                            WidgetChoiceRow("Interactive Companion", "Customizable shape, eyes, colors & accessories", Icons.Default.Face) {
+                                onPickWidget(HomeItemType.WIDGET_COMPANION, homeCols, 1)
+                            }
+                        }
+                        item {
+                            WidgetChoiceRow("Battery Fluid Orb", "Live battery level with tilt-sloshing liquid", Icons.Default.BatteryChargingFull) {
+                                onPickWidget(HomeItemType.WIDGET_BATTERY_ORB, homeCols, 1)
+                            }
+                        }
+                        item {
+                            WidgetChoiceRow("Focus Timer Ring", "Interactive Pomodoro countdown on your Home", Icons.Default.Timer) {
+                                onPickWidget(HomeItemType.WIDGET_FOCUS_TIMER, homeCols, 1)
+                            }
+                        }
+                        item {
+                            WidgetChoiceRow("Habit Counter", "Tap + / - daily tracker saved automatically", Icons.Default.CheckCircle) {
+                                onPickWidget(HomeItemType.WIDGET_HABIT_COUNTER, homeCols, 1)
+                            }
+                        }
+                        item {
+                            WidgetChoiceRow("Smart Suggested Apps", "Learns your top apps by hour", Icons.Default.Widgets) {
+                                onPickWidget(HomeItemType.WIDGET_SUGGESTED, homeCols, 1)
+                            }
+                        }
+                        item {
+                            WidgetChoiceRow("Honor Split Pairs Bar", "One-tap adjacent multitasking", Icons.Default.Splitscreen) {
+                                onPickWidget(HomeItemType.WIDGET_SPLIT_PAIRS, homeCols, 1)
+                            }
+                        }
                     }
                 }
             }

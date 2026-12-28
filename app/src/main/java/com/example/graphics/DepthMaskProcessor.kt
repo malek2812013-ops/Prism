@@ -60,6 +60,7 @@ object DepthMaskProcessor {
         source: Bitmap,
         threshold: Float,
         subjectTopRatio: Float,
+        feather: Float = 0.55f,
     ): Bitmap = withContext(Dispatchers.Default) {
         // Process on a compact working grid for instant slider response (~15-35ms), then scale smoothly.
         val workW = 240
@@ -70,7 +71,6 @@ object DepthMaskProcessor {
         val pixels = IntArray(workW * workH)
         small.getPixels(pixels, 0, workW, 0, 0, workW, workH)
 
-        // Build per-column sky/top background color reference from top strip
         val isBg = BooleanArray(workW * workH)
         val visited = BooleanArray(workW * workH)
         val queue = ArrayDeque<Int>()
@@ -114,8 +114,8 @@ object DepthMaskProcessor {
         }
 
         // Convert UI threshold [0.1..0.9] to color distance tolerance
-        val localTol = 18f + threshold * 66f
-        val globalTol = 42f + threshold * 115f
+        val localTol = 18f + threshold * 68f
+        val globalTol = 40f + threshold * 118f
         val topCutoffY = (workH * subjectTopRatio.coerceIn(0.05f, 0.72f)).toInt()
 
         val dx = intArrayOf(1, -1, 0, 0)
@@ -130,8 +130,8 @@ object DepthMaskProcessor {
             val cG = Color.green(cColor)
             val cB = Color.blue(cColor)
 
-            // Stop background flood below lower third unless very close to sky color
-            val maxFloodY = (workH * 0.80f).toInt()
+            // Stop background flood below lower portion so grounded subjects stay solid
+            val maxFloodY = (workH * 0.82f).toInt()
             if (cy >= maxFloodY) continue
 
             for (dir in 0 until 4) {
@@ -152,8 +152,7 @@ object DepthMaskProcessor {
                 val isAboveHorizon = ny < topCutoffY
                 val allowLocal = stepDist < (if (isAboveHorizon) localTol * 1.45f else localTol)
                 val allowGlobal = baseDist < (if (isAboveHorizon) globalTol * 1.35f else globalTol * 0.92f)
-                // Always keep very top strip open so the top of the clock stays visible
-                if (ny < (workH * 0.14f).toInt() || (allowLocal && allowGlobal) || (isAboveHorizon && stepDist < localTol * 1.85f)) {
+                if (ny < (workH * 0.10f).toInt() || (allowLocal && allowGlobal) || (isAboveHorizon && stepDist < localTol * 1.85f)) {
                     visited[nIdx] = true
                     isBg[nIdx] = true
                     queue.add(nIdx)
@@ -161,7 +160,12 @@ object DepthMaskProcessor {
             }
         }
 
-        // Compose alpha mask with 1-pass soft edge feathering
+        // Compose soft feathered alpha mask
+        val featherRadius = when {
+            feather < 0.25f -> 0
+            feather < 0.65f -> 1
+            else -> 2
+        }
         val outPixels = IntArray(workW * workH)
         for (y in 0 until workH) {
             for (x in 0 until workW) {
@@ -169,12 +173,13 @@ object DepthMaskProcessor {
                 val c = pixels[idx]
                 if (isBg[idx]) {
                     outPixels[idx] = Color.TRANSPARENT
+                } else if (featherRadius == 0) {
+                    outPixels[idx] = Color.argb(255, Color.red(c), Color.green(c), Color.blue(c))
                 } else {
-                    // Feather alpha along silhouette boundary
                     var fgNeighbors = 0
                     var totalNeighbors = 0
-                    for (oy in -1..1) {
-                        for (ox in -1..1) {
+                    for (oy in -featherRadius..featherRadius) {
+                        for (ox in -featherRadius..featherRadius) {
                             val nx = x + ox
                             val ny = y + oy
                             if (nx in 0 until workW && ny in 0 until workH) {
@@ -195,7 +200,6 @@ object DepthMaskProcessor {
 
         val maskSmall = Bitmap.createBitmap(workW, workH, Bitmap.Config.ARGB_8888)
         maskSmall.setPixels(outPixels, 0, workW, 0, 0, workW, workH)
-        // Smoothly upscale to source dimensions for crisp anti-aliased edge
         val result = Bitmap.createScaledBitmap(maskSmall, source.width, source.height, true)
         if (maskSmall !== result) maskSmall.recycle()
         if (small !== source) small.recycle()

@@ -81,6 +81,19 @@ enum class MoodTheme(
         surfaceElevatedHex = 0xFFE8ECF4,
         onSurfaceHex = 0xFF0F172A,
         onSurfaceMutedHex = 0xFF475569,
+    ),
+    INK_FOUNTAIN(
+        displayName = "Fountain Ink",
+        subtitle = "Warm paper canvas & blue-black ink",
+        isDark = false,
+        primaryHex = 0xFF152744,
+        secondaryHex = 0xFF2B4870,
+        tertiaryHex = 0xFF4D6686,
+        backgroundHex = 0xFFF5EFE3,
+        surfaceHex = 0xFFFDF9F1,
+        surfaceElevatedHex = 0xFFECE4D3,
+        onSurfaceHex = 0xFF0F1A2B,
+        onSurfaceMutedHex = 0xFF3F4F66,
     );
 
     val primary get() = Color(primaryHex)
@@ -140,6 +153,9 @@ enum class HomeItemType {
     WIDGET_COMPANION,
     WIDGET_SUGGESTED,
     WIDGET_SPLIT_PAIRS,
+    WIDGET_BATTERY_ORB,
+    WIDGET_FOCUS_TIMER,
+    WIDGET_HABIT_COUNTER,
     SHORTCUT_LOCK,
     SHORTCUT_STUDIO
 }
@@ -162,6 +178,7 @@ data class HomeSlotItem(
     val col: Int,
     val isDock: Boolean = false,
     val spanCols: Int = 1,
+    val spanRows: Int = 1,
     val itemType: HomeItemType,
     val packageName: String? = null,
     val folderId: String? = null,
@@ -220,7 +237,35 @@ enum class CompanionStyle(val displayName: String) {
     ORB_BUDDY("Orb"),
     PRISM_CAT("Cat"),
     PIXEL_BOT("Bot"),
-    CLOUD_SPIRIT("Cloud")
+    CLOUD_SPIRIT("Cloud"),
+    BUNNY_DROP("Bunny"),
+    GHOST_GLOW("Ghost"),
+    HEX_CORE("Hex Core"),
+}
+
+enum class CompanionEyeStyle(val displayName: String) {
+    DOT("Classic"),
+    ANIME("Sparkle"),
+    STAR("Stars"),
+    HEART("Hearts"),
+    SLEEPY("Chill"),
+}
+
+enum class CompanionAccessory(val displayName: String) {
+    NONE("None"),
+    GLASSES("Glasses"),
+    HALO("Halo"),
+    CROWN("Crown"),
+    HEADPHONES("Audio"),
+}
+
+enum class EdgeLightingEffect(val displayName: String) {
+    GLOW_BORDER("Glow"),
+    ECLIPSE_WAVE("Eclipse"),
+    SPARKLE_SWEEP("Sweep"),
+    NEON_PULSE("Pulse"),
+    RAINBOW_FLOW("Rainbow"),
+    DUAL_SIDE("Side Bars"),
 }
 
 enum class TimeMood(
@@ -279,6 +324,15 @@ data class ClockConfig(
     val useMoodAccent: Boolean = true,
     val customColorHex: Long = 0xFFFFFFFF,
     val clockScale: Float = 1.0f,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+    val letterSpacingSp: Float = -1.2f,
+    val rotationDeg: Float = 0f,
+    val glowStrength: Float = 0.35f,
+    val strokeWeightScale: Float = 1.0f,
+    val depthEnabled: Boolean = true,
+    val depthStrength: Float = 0.72f,
+    val depthBehindSubject: Boolean = false,
 )
 
 data class LockScreenConfig(
@@ -288,21 +342,59 @@ data class LockScreenConfig(
     val depthEnabled: Boolean = true,
     val depthThreshold: Float = 0.44f,
     val subjectCutoutStartRatio: Float = 0.24f,
+    val maskFeather: Float = 0.55f,
+    val foregroundOffsetX: Float = 0f,
+    val foregroundOffsetY: Float = 0f,
+    val foregroundScale: Float = 1.0f,
+    val clockHorizontalBias: Float = 0.50f,
     val clockVerticalBias: Float = 0.28f,
     val clockScale: Float = 1.15f,
+    val clockRotationDeg: Float = 0f,
     val clock3DIntensity: Float = 0.85f,
     val clockFont: ClockFontChoice = ClockFontChoice.OUTFIT,
     val clockMessage: String = "PrismLock Space",
     val clockColorHex: Long = 0xFFFFFFFF,
+    val use24Hour: Boolean = false,
+    val showDate: Boolean = true,
 )
 
 data class CompanionConfig(
     val style: CompanionStyle = CompanionStyle.ORB_BUDDY,
+    val eyeStyle: CompanionEyeStyle = CompanionEyeStyle.DOT,
+    val accessory: CompanionAccessory = CompanionAccessory.NONE,
+    val useCustomColor: Boolean = false,
+    val primaryColorHex: Long = 0xFF38BDF8,
+    val secondaryColorHex: Long = 0xFF818CF8,
     val followSystemTime: Boolean = true,
     val manualMood: TimeMood = TimeMood.MORNING,
     val tiltSensitivity: Float = 1.0f,
     val showGreeting: Boolean = true,
     val customName: String = "Lumi",
+)
+
+data class EdgeLightingConfig(
+    val enabled: Boolean = false,
+    val systemOverlayEnabled: Boolean = false,
+    val effect: EdgeLightingEffect = EdgeLightingEffect.GLOW_BORDER,
+    val colorHex: Long = 0xFF38BDF8,
+    val secondaryColorHex: Long = 0xFFE879F9,
+    val useRainbow: Boolean = false,
+    val strokeWidthDp: Float = 6f,
+    val cornerRadiusDp: Float = 38f,
+    val speed: Float = 1.0f,
+    val durationSeconds: Float = 3.5f,
+    val glowIntensity: Float = 0.85f,
+    val showBannerPill: Boolean = true,
+)
+
+data class InteractiveWidgetsConfig(
+    val habitLabel: String = "Water Cups",
+    val habitCount: Int = 0,
+    val habitTarget: Int = 8,
+    val habitColorHex: Long = 0xFF38BDF8,
+    val batteryOrbColorHex: Long = 0xFF34D399,
+    val focusMinutes: Int = 25,
+    val focusColorHex: Long = 0xFFE879F9,
 )
 
 data class InstalledApp(

@@ -44,6 +44,8 @@ class LauncherRepository(
     val lockScreenConfig: Flow<LockScreenConfig> = preferences.lockScreenConfig
     val companionConfig: Flow<CompanionConfig> = preferences.companionConfig
     val homeUpConfig: Flow<com.example.models.HomeUpConfig> = preferences.homeUpConfig
+    val edgeLightingConfig: Flow<com.example.models.EdgeLightingConfig> = preferences.edgeLightingConfig
+    val interactiveWidgetsConfig: Flow<com.example.models.InteractiveWidgetsConfig> = preferences.interactiveWidgetsConfig
 
     val usageFlow: Flow<List<AppUsageEntity>> = db.appUsageDao().observeAll()
     val customIconsFlow: Flow<List<CustomIconEntity>> = db.customIconDao().observeAll()
@@ -84,6 +86,7 @@ class LauncherRepository(
                 col = e.col,
                 isDock = e.isDock,
                 spanCols = e.spanCols,
+                spanRows = e.spanRows.coerceAtLeast(1),
                 itemType = runCatching { HomeItemType.valueOf(e.itemType) }.getOrDefault(HomeItemType.APP),
                 packageName = e.packageName,
                 folderId = e.folderId,
@@ -238,12 +241,14 @@ class LauncherRepository(
     }
 
     suspend fun upsertHomeItem(item: HomeSlotItem) {
-        val safeSpan = item.spanCols.coerceAtLeast(1)
+        val safeSpanCols = item.spanCols.coerceAtLeast(1)
+        val safeSpanRows = item.spanRows.coerceAtLeast(1)
         db.homeItemDao().deleteOverlapping(
             isDock = item.isDock,
-            row = item.row,
+            startRow = item.row,
+            endRow = item.row + safeSpanRows,
             startCol = item.col,
-            endCol = item.col + safeSpan
+            endCol = item.col + safeSpanCols
         )
         db.homeItemDao().upsert(
             HomeItemEntity(
@@ -251,7 +256,8 @@ class LauncherRepository(
                 row = item.row,
                 col = item.col,
                 isDock = item.isDock,
-                spanCols = safeSpan,
+                spanCols = safeSpanCols,
+                spanRows = safeSpanRows,
                 itemType = item.itemType.name,
                 packageName = item.packageName,
                 folderId = item.folderId,

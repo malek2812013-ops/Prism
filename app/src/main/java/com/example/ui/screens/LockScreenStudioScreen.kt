@@ -162,8 +162,8 @@ fun LockScreenStudioScreen(
         )
     }
 
-    // Recompute foreground cutout mask whenever wallpaper or depth threshold changes
-    LaunchedEffect(baseBitmap, config.depthEnabled, config.depthThreshold, config.subjectCutoutStartRatio) {
+    // Recompute foreground cutout mask whenever wallpaper, depth threshold, or feather changes
+    LaunchedEffect(baseBitmap, config.depthEnabled, config.depthThreshold, config.subjectCutoutStartRatio, config.maskFeather) {
         val src = baseBitmap
         if (src == null || !config.depthEnabled) {
             fgCutoutBitmap = null
@@ -173,7 +173,8 @@ fun LockScreenStudioScreen(
         fgCutoutBitmap = DepthMaskProcessor.buildForegroundCutout(
             source = src,
             threshold = config.depthThreshold,
-            subjectTopRatio = config.subjectCutoutStartRatio
+            subjectTopRatio = config.subjectCutoutStartRatio,
+            feather = config.maskFeather
         )
         isBuildingMask = false
     }
@@ -370,20 +371,35 @@ fun LockScreenStudioScreen(
                                     Spacer(Modifier.width(6.dp))
                                     Text("Clock Behind Subject", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
                                 }
-                                Text("Separates foreground character/peak over the 3D clock", style = MaterialTheme.typography.bodyMedium, color = mood.onSurfaceMuted)
+                                Text("Tune cutout & position so the clock tucks cleanly behind objects", style = MaterialTheme.typography.bodySmall, color = mood.onSurfaceMuted)
                             }
                             Switch(
                                 checked = config.depthEnabled,
                                 onCheckedChange = { on -> viewModel.updateLockScreenConfig { it.copy(depthEnabled = on) } }
                             )
                         }
-                        SliderRow("Subject Edge Threshold", config.depthThreshold, 0.12f..0.82f) { v ->
+                        SliderRow("Subject Edge Threshold", config.depthThreshold, 0.12f..0.85f) { v ->
                             viewModel.updateLockScreenConfig { it.copy(depthThreshold = v) }
                         }
-                        SliderRow("Subject Top Height", config.subjectCutoutStartRatio, 0.10f..0.65f) { v ->
+                        SliderRow("Subject Top Height", config.subjectCutoutStartRatio, 0.08f..0.70f) { v ->
                             viewModel.updateLockScreenConfig { it.copy(subjectCutoutStartRatio = v) }
                         }
-                        SliderRow("Clock Vertical Position", config.clockVerticalBias, 0.10f..0.62f) { v ->
+                        SliderRow("Edge Softness (Feather)", config.maskFeather, 0f..1f) { v ->
+                            viewModel.updateLockScreenConfig { it.copy(maskFeather = v) }
+                        }
+                        SliderRow("Subject Left / Right", config.foregroundOffsetX, -0.5f..0.5f) { v ->
+                            viewModel.updateLockScreenConfig { it.copy(foregroundOffsetX = v) }
+                        }
+                        SliderRow("Subject Up / Down", config.foregroundOffsetY, -0.5f..0.5f) { v ->
+                            viewModel.updateLockScreenConfig { it.copy(foregroundOffsetY = v) }
+                        }
+                        SliderRow("Subject Zoom", config.foregroundScale, 0.85f..1.35f) { v ->
+                            viewModel.updateLockScreenConfig { it.copy(foregroundScale = v) }
+                        }
+                        SliderRow("Clock Left / Right", config.clockHorizontalBias, 0.2f..0.8f) { v ->
+                            viewModel.updateLockScreenConfig { it.copy(clockHorizontalBias = v) }
+                        }
+                        SliderRow("Clock Up / Down", config.clockVerticalBias, 0.10f..0.72f) { v ->
                             viewModel.updateLockScreenConfig { it.copy(clockVerticalBias = v) }
                         }
                         SliderRow("3D Perspective Tilt", config.clock3DIntensity, 0f..1.5f) { v ->
@@ -402,16 +418,27 @@ fun LockScreenStudioScreen(
                                 )
                             }
                         }
-                        SliderRow("Clock Scale", config.clockScale, 0.75f..1.65f) { v ->
+                        SliderRow("Clock Scale", config.clockScale, 0.70f..1.75f) { v ->
                             viewModel.updateLockScreenConfig { it.copy(clockScale = v) }
                         }
-                        OutlinedTextField(
+                        SliderRow("Clock Rotation", config.clockRotationDeg / 20f, -1f..1f) { v ->
+                            viewModel.updateLockScreenConfig { it.copy(clockRotationDeg = v * 20f) }
+                        }
+                        com.example.ui.components.StableOutlinedTextField(
                             value = config.clockMessage,
-                            onValueChange = { msg -> viewModel.updateLockScreenConfig { it.copy(clockMessage = msg.take(36)) } },
-                            label = { Text("Custom lock screen text") },
-                            singleLine = true,
+                            onValueChange = { msg -> viewModel.updateLockScreenConfig { it.copy(clockMessage = msg) } },
+                            label = "Custom lock screen text",
+                            maxLength = 36,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("24-Hour Format", style = MaterialTheme.typography.bodyMedium, color = mood.onSurface)
+                            Switch(checked = config.use24Hour, onCheckedChange = { v -> viewModel.updateLockScreenConfig { it.copy(use24Hour = v) } })
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Show Date", style = MaterialTheme.typography.bodyMedium, color = mood.onSurface)
+                            Switch(checked = config.showDate, onCheckedChange = { v -> viewModel.updateLockScreenConfig { it.copy(showDate = v) } })
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             LockClockSwatches.forEach { hex ->
                                 Box(
@@ -455,7 +482,23 @@ fun LockScreenStudioScreen(
                     }
                 }
 
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
+                // REAL Live Wallpaper CTA so the ticking 3D/handwritten clock & depth mask appear on the Lock Screen!
+                Button(
+                    onClick = { viewModel.openLiveDepthWallpaperPicker() },
+                    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("apply_live_depth_wallpaper_button"),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Set Live 3D Clock Wallpaper")
+                }
+                Text(
+                    text = "Tip for Honor MagicOS: Setting a static image keeps Honor's default clock on top. Use 'Set Live 3D Clock Wallpaper' above so your real ticking 3D / handwritten clock renders behind your cutout subject on the Lock Screen!",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = mood.onSurfaceMuted
+                )
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WallpaperTarget.entries.forEach { tgt ->
                         GlassChip(
@@ -465,14 +508,14 @@ fun LockScreenStudioScreen(
                         )
                     }
                 }
-                Button(
+                OutlinedButton(
                     onClick = { viewModel.applyLockWallpaperToSystem(config, wallpaperTarget) },
-                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("apply_wallpaper_button"),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("apply_wallpaper_button"),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Icon(Icons.Default.Wallpaper, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Set Wallpaper (${wallpaperTarget.displayName})")
+                    Text("Static Photo Only (${wallpaperTarget.displayName})")
                 }
             }
         }
@@ -507,7 +550,9 @@ private fun LockScreenDepthPreview(
     modifier: Modifier = Modifier,
 ) {
     val nowMillis = rememberCurrentTimeMillis(tickSeconds = false)
-    val timeStr = remember(nowMillis) { SimpleDateFormat("hh:mm", Locale.getDefault()).format(Date(nowMillis)) }
+    val timeStr = remember(nowMillis, config.use24Hour) {
+        SimpleDateFormat(if (config.use24Hour) "HH:mm" else "hh:mm", Locale.getDefault()).format(Date(nowMillis))
+    }
     val dateStr = remember(nowMillis) { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(nowMillis)) }
 
     val infinite = rememberInfiniteTransition(label = "lockLiveFx")
@@ -522,6 +567,7 @@ private fun LockScreenDepthPreview(
     val parallaxY = -tiltY * 10f * config.clock3DIntensity
 
     BoxWithConstraints(modifier = modifier.background(Color(0xFF060A14))) {
+        val maxW = constraints.maxWidth.toFloat()
         val maxH = constraints.maxHeight.toFloat()
 
         // LAYER 1: Base wallpaper with subtle background parallax
@@ -541,7 +587,7 @@ private fun LockScreenDepthPreview(
             )
         }
 
-        // LAYER 2: Live animated effect (behind clock & subject for atmospheric glow)
+        // LAYER 2: Live animated effect
         LiveEffectOverlay(effect = config.liveEffect, phase = phase, modifier = Modifier.fillMaxSize())
 
         // Soft top vignette for clock legibility
@@ -552,7 +598,8 @@ private fun LockScreenDepthPreview(
                 .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.36f), Color.Transparent)))
         )
 
-        // LAYER 3: 3D Extruded Clock (sits BETWEEN background and foreground cutout!)
+        // LAYER 3: 3D Extruded Clock (freely positioned horizontally & vertically + rotated!)
+        val clockX = ((config.clockHorizontalBias - 0.5f) * maxW).roundToInt()
         val clockY = (maxH * config.clockVerticalBias).roundToInt()
         val fontFamily = fontFamilyFor(config.clockFont)
         val clockColor = Color(config.clockColorHex)
@@ -562,8 +609,9 @@ private fun LockScreenDepthPreview(
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .offset { IntOffset(0, clockY - 40) }
+                .offset { IntOffset(clockX, clockY - 40) }
                 .graphicsLayer {
+                    rotationZ = config.clockRotationDeg
                     rotationY = tiltX * 16f * config.clock3DIntensity
                     rotationX = -tiltY * 14f * config.clock3DIntensity
                     translationX = parallaxX * 0.9f
@@ -572,14 +620,15 @@ private fun LockScreenDepthPreview(
                 },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = dateStr.uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp),
-                color = clockColor.copy(alpha = 0.88f)
-            )
-            Spacer(Modifier.height(2.dp))
+            if (config.showDate) {
+                Text(
+                    text = dateStr.uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp),
+                    color = clockColor.copy(alpha = 0.88f)
+                )
+                Spacer(Modifier.height(2.dp))
+            }
             Box(contentAlignment = Alignment.Center) {
-                // Multi-layer 3D extruded shadow depth
                 val depthLayers = (4 * config.clock3DIntensity.coerceAtLeast(0.25f)).roundToInt().coerceIn(1, 6)
                 for (i in depthLayers downTo 1) {
                     val offX = (i * (1.8f + tiltX * 1.4f)).dp
@@ -607,7 +656,6 @@ private fun LockScreenDepthPreview(
                         )
                     }
                 }
-                // Crisp front clock face
                 if (useHandwriting) {
                     HandwrittenText(
                         text = timeStr,
@@ -644,7 +692,7 @@ private fun LockScreenDepthPreview(
             }
         }
 
-        // LAYER 4: Foreground Subject Cutout (ON TOP of the 3D Clock!)
+        // LAYER 4: Foreground Subject Cutout (ON TOP of the 3D Clock, user-repositionable!)
         if (config.depthEnabled && fgCutoutBitmap != null) {
             Image(
                 bitmap = fgCutoutBitmap.asImageBitmap(),
@@ -653,10 +701,11 @@ private fun LockScreenDepthPreview(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = 1.07f
-                        scaleY = 1.07f
-                        translationX = parallaxX * 1.35f
-                        translationY = parallaxY * 1.35f
+                        val s = 1.07f * config.foregroundScale.coerceIn(0.85f, 1.35f)
+                        scaleX = s
+                        scaleY = s
+                        translationX = parallaxX * 1.35f + config.foregroundOffsetX * maxW * 0.25f
+                        translationY = parallaxY * 1.35f + config.foregroundOffsetY * maxH * 0.25f
                     }
             )
         }

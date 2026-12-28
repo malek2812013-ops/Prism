@@ -23,6 +23,7 @@ data class HonorHealthStatus(
     val isBatteryUnrestricted: Boolean,
     val canDrawOverlays: Boolean,
     val notificationsEnabled: Boolean,
+    val isNotificationListenerEnabled: Boolean = false,
 )
 
 /**
@@ -49,6 +50,11 @@ object HonorCompatHelper {
         )
     }
 
+    fun isNotificationListenerEnabled(context: Context): Boolean = runCatching {
+        val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
+        flat.contains(context.packageName)
+    }.getOrDefault(false)
+
     fun checkHealth(context: Context, isDefaultHome: Boolean): HonorHealthStatus {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val batteryUnrestricted = runCatching {
@@ -63,6 +69,7 @@ object HonorCompatHelper {
             isBatteryUnrestricted = batteryUnrestricted,
             canDrawOverlays = overlays,
             notificationsEnabled = notifEnabled,
+            isNotificationListenerEnabled = isNotificationListenerEnabled(context),
         )
     }
 
@@ -116,6 +123,25 @@ object HonorCompatHelper {
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = Uri.fromParts("package", context.packageName, null)
             }
+        )
+        return startFirstAvailable(context, candidates)
+    }
+
+    fun openNotificationListenerSettings(context: Context): Boolean {
+        val candidates = listOf(
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        return startFirstAvailable(context, candidates)
+    }
+
+    fun openLiveWallpaperPicker(context: Context, serviceComponent: ComponentName): Boolean {
+        val candidates = listOf(
+            Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
+                putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, serviceComponent)
+            },
+            Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER),
+            Intent(Settings.ACTION_DISPLAY_SETTINGS),
         )
         return startFirstAvailable(context, candidates)
     }

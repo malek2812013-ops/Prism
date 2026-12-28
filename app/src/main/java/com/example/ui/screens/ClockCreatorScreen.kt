@@ -33,7 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -72,6 +71,8 @@ fun ClockCreatorScreen(
     val widgetBg by viewModel.widgetBgConfig.collectAsStateWithLifecycle()
     val glyphs by viewModel.handwritingGlyphs.collectAsStateWithLifecycle()
     val savedClocks by viewModel.savedClocks.collectAsStateWithLifecycle()
+    val lockConfig by viewModel.lockScreenConfig.collectAsStateWithLifecycle()
+    val tilt by viewModel.tiltState.collectAsStateWithLifecycle()
 
     var presetName by remember { mutableStateOf("My Signature Clock") }
 
@@ -98,12 +99,14 @@ fun ClockCreatorScreen(
                 }
             }
 
-            // Live clock widget preview
+            // Live clock widget preview with real 3D tilt depth & behind-subject cutout
             CustomizableWidgetCard(config = widgetBg) {
                 StyledClockDisplay(
                     config = clockConfig,
                     handwritingGlyphs = glyphs,
-                    modifier = Modifier.padding(vertical = 8.dp)
+                    tilt = tilt,
+                    lockConfig = lockConfig,
+                    modifier = Modifier.padding(vertical = if (clockConfig.depthBehindSubject) 0.dp else 8.dp)
                 )
             }
 
@@ -140,11 +143,11 @@ fun ClockCreatorScreen(
                 }
             }
 
-            OutlinedTextField(
+            com.example.ui.components.StableOutlinedTextField(
                 value = clockConfig.customMessage,
-                onValueChange = { msg -> viewModel.updateClockConfig { it.copy(customMessage = msg.take(40)) } },
-                label = { Text("Write something on your clock") },
-                singleLine = true,
+                onValueChange = { msg -> viewModel.updateClockConfig { it.copy(customMessage = msg) } },
+                label = "Write something on your clock",
+                maxLength = 40,
                 modifier = Modifier.fillMaxWidth().testTag("clock_message_input"),
                 shape = RoundedCornerShape(16.dp)
             )
@@ -170,15 +173,94 @@ fun ClockCreatorScreen(
                 )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Scale", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
-                Spacer(Modifier.width(12.dp))
-                Slider(
-                    value = clockConfig.clockScale,
-                    onValueChange = { s -> viewModel.updateClockConfig { it.copy(clockScale = s) } },
-                    valueRange = 0.78f..1.32f,
-                    modifier = Modifier.weight(1f)
-                )
+            // Flexible position, size, tilt & spacing controls
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = mood.surface,
+                border = BorderStroke(1.dp, mood.onSurface.copy(alpha = 0.08f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Flexible Controls", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                viewModel.updateClockConfig {
+                                    it.copy(clockScale = 1.0f, offsetX = 0f, offsetY = 0f, rotationDeg = 0f, letterSpacingSp = -1.2f, strokeWeightScale = 1.0f)
+                                }
+                            }
+                        ) { Text("Reset") }
+                    }
+                    ClockSlider("Scale", "${(clockConfig.clockScale * 100).toInt()}%", clockConfig.clockScale, 0.65f..1.55f) { s ->
+                        viewModel.updateClockConfig { it.copy(clockScale = s) }
+                    }
+                    ClockSlider("Move Left / Right", "${(clockConfig.offsetX * 100).toInt()}", clockConfig.offsetX, -1f..1f) { v ->
+                        viewModel.updateClockConfig { it.copy(offsetX = v) }
+                    }
+                    ClockSlider("Move Up / Down", "${(clockConfig.offsetY * 100).toInt()}", clockConfig.offsetY, -1f..1f) { v ->
+                        viewModel.updateClockConfig { it.copy(offsetY = v) }
+                    }
+                    ClockSlider("Tilt Angle", "${clockConfig.rotationDeg.toInt()}°", clockConfig.rotationDeg, -18f..18f) { v ->
+                        viewModel.updateClockConfig { it.copy(rotationDeg = v) }
+                    }
+                    ClockSlider("Letter Spacing", "${String.format("%.1f", clockConfig.letterSpacingSp)}", clockConfig.letterSpacingSp, -4f..8f) { v ->
+                        viewModel.updateClockConfig { it.copy(letterSpacingSp = v) }
+                    }
+                    if (clockConfig.font == ClockFontChoice.HANDWRITING) {
+                        ClockSlider("Handwriting Thickness", "${(clockConfig.strokeWeightScale * 100).toInt()}%", clockConfig.strokeWeightScale, 0.5f..1.8f) { v ->
+                            viewModel.updateClockConfig { it.copy(strokeWeightScale = v) }
+                        }
+                    }
+                }
+            }
+
+            // 3D Depth Effect controls for Home Screen & Lock Screen clocks
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = mood.surface,
+                border = BorderStroke(1.dp, mood.primary.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("3D Depth Effect (Home Clock)", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("3D Layers & Tilt Parallax", style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
+                            Text("Lifts digits in 3D as you tilt your phone", style = MaterialTheme.typography.bodySmall, color = mood.onSurfaceMuted)
+                        }
+                        Switch(
+                            checked = clockConfig.depthEnabled,
+                            onCheckedChange = { on -> viewModel.updateClockConfig { it.copy(depthEnabled = on) } }
+                        )
+                    }
+                    if (clockConfig.depthEnabled) {
+                        ClockSlider("Depth Strength", "${(clockConfig.depthStrength * 100).toInt()}%", clockConfig.depthStrength, 0.1f..1.0f) { v ->
+                            viewModel.updateClockConfig { it.copy(depthStrength = v) }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Hide Behind Wallpaper Subject", style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
+                            Text("Places your Lock Studio cutout in front of this Home clock (resize H+ for best view)", style = MaterialTheme.typography.bodySmall, color = mood.onSurfaceMuted)
+                        }
+                        Switch(
+                            checked = clockConfig.depthBehindSubject,
+                            onCheckedChange = { on -> viewModel.updateClockConfig { it.copy(depthBehindSubject = on) } }
+                        )
+                    }
+                }
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -194,11 +276,11 @@ fun ClockCreatorScreen(
                 Switch(checked = clockConfig.use24Hour, onCheckedChange = { v -> viewModel.updateClockConfig { it.copy(use24Hour = v) } })
             }
 
-            OutlinedTextField(
+            com.example.ui.components.StableOutlinedTextField(
                 value = presetName,
                 onValueChange = { presetName = it },
-                label = { Text("Preset Name") },
-                singleLine = true,
+                label = "Preset Name",
+                maxLength = 28,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp)
             )
@@ -243,3 +325,30 @@ fun ClockCreatorScreen(
         }
     }
 }
+
+@Composable
+private fun ClockSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    val mood = LocalMoodTheme.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = mood.onSurface)
+            Text(valueText, style = MaterialTheme.typography.labelLarge, color = mood.primary)
+        }
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = range
+        )
+    }
+}
+

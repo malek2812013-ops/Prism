@@ -306,6 +306,13 @@ fun HandwritingFontScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Live Handwriting Preview", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
+                    val clockChars = listOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':')
+                    val drawnClockCount = clockChars.count { savedGlyphs.containsKey(it) }
+                    Text(
+                        text = "Clock digits drawn: $drawnClockCount / ${clockChars.size} (hybrid rendering shows every drawn glyph immediately)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (drawnClockCount == clockChars.size) mood.tertiary else mood.onSurfaceMuted
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -321,19 +328,35 @@ fun HandwritingFontScreen(
                             fallbackStyle = MaterialTheme.typography.displayMedium
                         )
                     }
-                    OutlinedTextField(
+                    com.example.ui.components.StableOutlinedTextField(
                         value = testText,
-                        onValueChange = { testText = it.take(12) },
-                        label = { Text("Type characters you drew to preview") },
-                        singleLine = true,
+                        onValueChange = { testText = it },
+                        label = "Type characters you drew to preview",
+                        maxLength = 12,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
 
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = mood.surfaceElevated.copy(alpha = 0.65f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Honor MagicOS Note: Android does not allow third-party apps to replace the global OS system font. Your custom handwriting font works live on PrismLock Home Clocks, Lock Studio, and the PrismLock 3D Live Depth Wallpaper.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = mood.onSurfaceMuted,
+                    modifier = Modifier.padding(14.dp)
+                )
+            }
+
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
-                    onClick = { viewModel.updateClockConfig { it.copy(font = ClockFontChoice.HANDWRITING) } },
+                    onClick = {
+                        viewModel.updateClockConfig { it.copy(font = ClockFontChoice.HANDWRITING) }
+                        viewModel.placeClockWidgetOnHome()
+                    },
                     modifier = Modifier.weight(1f).height(50.dp).testTag("apply_font_home_clock"),
                     shape = RoundedCornerShape(16.dp)
                 ) {
@@ -342,11 +365,14 @@ fun HandwritingFontScreen(
                     Text("Use on Home")
                 }
                 OutlinedButton(
-                    onClick = { viewModel.updateLockScreenConfig { it.copy(clockFont = ClockFontChoice.HANDWRITING) } },
+                    onClick = {
+                        viewModel.updateLockScreenConfig { it.copy(clockFont = ClockFontChoice.HANDWRITING) }
+                        viewModel.openLiveDepthWallpaperPicker()
+                    },
                     modifier = Modifier.weight(1f).height(50.dp).testTag("apply_font_lock_clock"),
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Text("Use on Lock")
+                    Text("Use on Lock Live")
                 }
             }
         }

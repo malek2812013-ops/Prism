@@ -470,12 +470,18 @@ fun FolderOverlay(
 fun FolderCustomizerSheet(
     folder: LauncherFolder,
     allApps: List<InstalledApp>,
+    viewModel: PrismLockViewModel,
+    packStyle: IconPackStyle = IconPackStyle.ORIGINAL,
     onDismiss: () -> Unit,
     onSave: (LauncherFolder) -> Unit,
     onDelete: () -> Unit,
 ) {
     val mood = LocalMoodTheme.current
     var draft by remember(folder) { mutableStateOf(folder) }
+    var appQuery by remember { mutableStateOf("") }
+    val filteredApps = remember(allApps, appQuery) {
+        if (appQuery.isBlank()) allApps else allApps.filter { it.label.contains(appQuery, ignoreCase = true) }
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = mood.surface) {
         Column(
@@ -493,11 +499,11 @@ fun FolderCustomizerSheet(
                 }
             }
 
-            OutlinedTextField(
+            StableOutlinedTextField(
                 value = draft.name,
-                onValueChange = { draft = draft.copy(name = it.take(18)) },
-                label = { Text("Folder name") },
-                singleLine = true,
+                onValueChange = { draft = draft.copy(name = it) },
+                label = "Folder name",
+                maxLength = 18,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -577,27 +583,49 @@ fun FolderCustomizerSheet(
             }
 
             Text("Apps Inside (${draft.appPackages.size})", style = MaterialTheme.typography.titleMedium, color = mood.onSurface)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(allApps, key = { it.packageName }) { app ->
+            StableOutlinedTextField(
+                value = appQuery,
+                onValueChange = { appQuery = it },
+                placeholder = "Search apps to add/remove...",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                filteredApps.take(40).forEach { app ->
                     val inside = app.packageName in draft.appPackages
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (inside) Color(draft.tintHex).copy(alpha = 0.25f) else mood.surfaceElevated,
-                        border = if (inside) BorderStroke(1.dp, Color(draft.tintHex)) else null,
-                        modifier = Modifier.clickable {
-                            val next = if (inside) draft.appPackages - app.packageName else draft.appPackages + app.packageName
-                            draft = draft.copy(appPackages = next)
-                        }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (inside) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = Color(draft.tintHex), modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (inside) Color(draft.tintHex).copy(alpha = 0.18f) else Color.Transparent)
+                            .clickable {
+                                val next = if (inside) draft.appPackages - app.packageName else draft.appPackages + app.packageName
+                                draft = draft.copy(appPackages = next)
                             }
-                            Text(app.label, style = MaterialTheme.typography.labelLarge, color = mood.onSurface)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AppIconTile(
+                            app = app,
+                            shapeType = draft.iconShape,
+                            packStyle = packStyle,
+                            size = 38.dp,
+                            loadSystemIcon = { viewModel.loadAppIcon(it) },
+                            loadCustomFile = { viewModel.loadCustomIconFile(it) }
+                        )
+                        Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = mood.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (inside) {
+                            Icon(Icons.Default.Check, contentDescription = "Selected", tint = Color(draft.tintHex))
                         }
                     }
                 }

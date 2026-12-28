@@ -109,6 +109,15 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
     val homeUpConfig: StateFlow<HomeUpConfig> = repo.homeUpConfig
         .stateIn(viewModelScope, SharingStarted.Eagerly, HomeUpConfig())
 
+    val edgeLightingConfig: StateFlow<com.example.models.EdgeLightingConfig> = repo.edgeLightingConfig
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.models.EdgeLightingConfig())
+
+    val interactiveWidgetsConfig: StateFlow<com.example.models.InteractiveWidgetsConfig> = repo.interactiveWidgetsConfig
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.models.InteractiveWidgetsConfig())
+
+    private val _activeEdgeEvent = MutableStateFlow<com.example.services.EdgeLightingEvent?>(null)
+    val activeEdgeEvent: StateFlow<com.example.services.EdgeLightingEvent?> = _activeEdgeEvent.asStateFlow()
+
     val honorDeviceInfo: HonorDeviceInfo = HonorCompatHelper.getDeviceInfo()
 
     private val _honorHealth = MutableStateFlow(
@@ -181,6 +190,18 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         refreshInstalledApps()
+        viewModelScope.launch {
+            com.example.services.EdgeLightingBus.events.collect { event ->
+                if (edgeLightingConfig.value.enabled) {
+                    _activeEdgeEvent.value = event
+                    val durMs = (edgeLightingConfig.value.durationSeconds.coerceIn(1.5f, 8f) * 1000f).toLong()
+                    kotlinx.coroutines.delay(durMs)
+                    if (_activeEdgeEvent.value?.id == event.id) {
+                        _activeEdgeEvent.value = null
+                    }
+                }
+            }
+        }
     }
 
     fun refreshInstalledApps() {
@@ -289,6 +310,43 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
     fun updateHomeUpConfig(transform: (HomeUpConfig) -> HomeUpConfig) {
         viewModelScope.launch {
             repo.preferences.setHomeUpConfig(transform(homeUpConfig.value))
+        }
+    }
+
+    fun updateEdgeLightingConfig(transform: (com.example.models.EdgeLightingConfig) -> com.example.models.EdgeLightingConfig) {
+        viewModelScope.launch {
+            repo.preferences.setEdgeLightingConfig(transform(edgeLightingConfig.value))
+        }
+    }
+
+    fun updateInteractiveWidgetsConfig(transform: (com.example.models.InteractiveWidgetsConfig) -> com.example.models.InteractiveWidgetsConfig) {
+        viewModelScope.launch {
+            repo.preferences.setInteractiveWidgetsConfig(transform(interactiveWidgetsConfig.value))
+        }
+    }
+
+    fun triggerTestEdgeLighting() {
+        viewModelScope.launch {
+            val ev = com.example.services.EdgeLightingEvent(
+                id = System.currentTimeMillis(),
+                appName = "PrismLock Edge+",
+                title = "New message preview"
+            )
+            _activeEdgeEvent.value = ev
+            val durMs = (edgeLightingConfig.value.durationSeconds.coerceIn(1.5f, 8f) * 1000f).toLong()
+            kotlinx.coroutines.delay(durMs)
+            if (_activeEdgeEvent.value?.id == ev.id) {
+                _activeEdgeEvent.value = null
+            }
+        }
+    }
+
+    fun openLiveDepthWallpaperPicker() {
+        val app = getApplication<Application>()
+        val component = android.content.ComponentName(app, com.example.services.PrismLockLiveWallpaperService::class.java)
+        val opened = HonorCompatHelper.openLiveWallpaperPicker(app, component)
+        if (!opened) {
+            postToast("Open Honor Wallpaper → Live Wallpapers → PrismLock 3D Depth Clock")
         }
     }
 
@@ -505,19 +563,29 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun placeWidgetAt(row: Int, col: Int, type: HomeItemType, spanCols: Int = homeUpConfig.value.homeCols) {
+    fun placeWidgetAt(
+        row: Int,
+        col: Int,
+        type: HomeItemType,
+        spanCols: Int = homeUpConfig.value.homeCols,
+        spanRows: Int = 1,
+    ) {
         viewModelScope.launch {
             val cols = homeUpConfig.value.homeCols
-            val safeSpan = spanCols.coerceIn(1, cols)
+            val rows = homeUpConfig.value.homeRows
+            val safeSpanCols = spanCols.coerceIn(1, cols)
+            val safeSpanRows = spanRows.coerceIn(1, rows)
             val id = java.util.UUID.randomUUID().toString()
-            val safeCol = if (safeSpan >= cols) 0 else col.coerceIn(0, cols - safeSpan)
+            val safeCol = if (safeSpanCols >= cols) 0 else col.coerceIn(0, cols - safeSpanCols)
+            val safeRow = row.coerceIn(0, rows - safeSpanRows)
             repo.upsertHomeItem(
                 HomeSlotItem(
                     id = id,
-                    row = row.coerceIn(0, homeUpConfig.value.homeRows - 1),
+                    row = safeRow,
                     col = safeCol,
                     isDock = false,
-                    spanCols = safeSpan,
+                    spanCols = safeSpanCols,
+                    spanRows = safeSpanRows,
                     itemType = type,
                 )
             )
@@ -525,17 +593,44 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun placeWidgetOnNextFreeRow(type: HomeItemType, spanCols: Int = homeUpConfig.value.homeCols, spanRows: Int = 1) {
+        val rows = homeUpConfig.value.homeRows
+        val occupiedRows = buildSet {
+            homeItems.value.filter { !it.isDock }.forEach { item ->
+                for (r in item.row until (item.row + item.spanRows)) add(r)
+            }
+        }
+        val freeRow = (0 until rows).firstOrNull { it !in occupiedRows } ?: 0
+        placeWidgetAt(row = freeRow, col = 0, type = type, spanCols = spanCols, spanRows = spanRows)
+    }
+
+    fun resizeHomeItem(item: HomeSlotItem, newSpanCols: Int, newSpanRows: Int) {
+        viewModelScope.launch {
+            val cols = homeUpConfig.value.homeCols
+            val rows = homeUpConfig.value.homeRows
+            val safeCols = newSpanCols.coerceIn(1, cols)
+            val safeRows = newSpanRows.coerceIn(1, rows.coerceAtMost(4))
+            val safeCol = item.col.coerceIn(0, cols - safeCols)
+            val safeRow = item.row.coerceIn(0, rows - safeRows)
+            repo.upsertHomeItem(
+                item.copy(
+                    row = safeRow,
+                    col = safeCol,
+                    spanCols = safeCols,
+                    spanRows = safeRows,
+                )
+            )
+        }
+    }
+
     fun placeClockWidgetOnHome() {
+        val desiredRows = if (clockConfig.value.depthBehindSubject) 2 else 1
         val exists = homeItems.value.any { !it.isDock && it.itemType == HomeItemType.WIDGET_CLOCK }
         if (exists) {
             postToast("Clock widget updated on Home")
             return
         }
-        val rows = homeUpConfig.value.homeRows
-        val cols = homeUpConfig.value.homeCols
-        val occupiedRows = homeItems.value.filter { !it.isDock }.map { it.row }.toSet()
-        val freeRow = (0 until rows).firstOrNull { it !in occupiedRows } ?: 0
-        placeWidgetAt(row = freeRow, col = 0, type = HomeItemType.WIDGET_CLOCK, spanCols = cols)
+        placeWidgetOnNextFreeRow(HomeItemType.WIDGET_CLOCK, spanCols = homeUpConfig.value.homeCols, spanRows = desiredRows)
     }
 
     fun createAndPlaceFolder(
@@ -620,8 +715,10 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         val current = homeItems.value.filter { !it.isDock }
         val occupied = buildSet {
             current.forEach { item ->
-                for (c in item.col until (item.col + item.spanCols).coerceAtMost(cols)) {
-                    add(item.row to c)
+                for (r in item.row until (item.row + item.spanRows).coerceAtMost(rows)) {
+                    for (c in item.col until (item.col + item.spanCols).coerceAtMost(cols)) {
+                        add(r to c)
+                    }
                 }
             }
         }

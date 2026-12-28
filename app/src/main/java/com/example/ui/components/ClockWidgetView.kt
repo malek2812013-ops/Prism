@@ -7,15 +7,20 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,28 +31,40 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.graphics.DepthMaskProcessor
 import com.example.graphics.HandwrittenText
 import com.example.models.ClockAnimation
 import com.example.models.ClockConfig
 import com.example.models.ClockFontChoice
 import com.example.models.ClockStylePreset
 import com.example.models.GlyphStroke
+import com.example.models.LockScreenConfig
+import com.example.models.WallpaperPreset
+import com.example.sensors.TiltState
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalMoodTheme
 import com.example.ui.theme.OutfitFontFamily
@@ -85,11 +102,120 @@ fun rememberCurrentTimeMillis(tickSeconds: Boolean): Long {
 }
 
 @Composable
+private fun DepthClockText3D(
+    text: String,
+    useHandwriting: Boolean,
+    handwritingGlyphs: Map<Char, List<GlyphStroke>>,
+    fontFamily: FontFamily,
+    fontSize: TextUnit,
+    letterSpacing: TextUnit,
+    charHeight: Dp,
+    strokeScale: Float,
+    primaryColor: Color,
+    frontBrush: Brush?,
+    frontColor: Color,
+    fontWeight: FontWeight = FontWeight.Bold,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    depthEnabled: Boolean,
+    depthStrength: Float,
+    tilt: TiltState,
+) {
+    val layers = if (depthEnabled && depthStrength > 0.04f) 6 else 0
+    val stepX = if (layers > 0) (1.15f + tilt.tiltX * 1.4f) * depthStrength else 0f
+    val stepY = if (layers > 0) (1.35f + tilt.tiltY * 1.2f) * depthStrength else 0f
+    val baseStyle = TextStyle(
+        fontFamily = fontFamily,
+        fontSize = fontSize,
+        lineHeight = lineHeight,
+        fontWeight = fontWeight,
+        letterSpacing = letterSpacing,
+    )
+
+    Box(contentAlignment = Alignment.Center) {
+        if (layers > 0) {
+            // Soft floating shadow cast behind the deepest layer
+            val shadowX = stepX * (layers + 2.4f)
+            val shadowY = stepY * (layers + 2.8f)
+            if (useHandwriting) {
+                HandwrittenText(
+                    text = text,
+                    glyphs = handwritingGlyphs,
+                    color = Color.Black.copy(alpha = 0.28f * depthStrength),
+                    charHeight = charHeight,
+                    strokeScale = strokeScale * 1.08f,
+                    fallbackStyle = baseStyle.copy(color = Color.Black.copy(alpha = 0.28f * depthStrength)),
+                    modifier = Modifier.offset(x = shadowX.dp, y = shadowY.dp)
+                )
+            } else {
+                Text(
+                    text = text,
+                    style = baseStyle.copy(color = Color.Black.copy(alpha = 0.30f * depthStrength)),
+                    maxLines = 1,
+                    modifier = Modifier.offset(x = shadowX.dp, y = shadowY.dp)
+                )
+            }
+
+            // Stacked 3D extrusion layers from back to front
+            for (i in layers downTo 1) {
+                val frac = i.toFloat() / layers.toFloat()
+                val layerColor = Color(
+                    red = (primaryColor.red * (1f - frac * 0.65f)).coerceIn(0f, 1f),
+                    green = (primaryColor.green * (1f - frac * 0.65f)).coerceIn(0f, 1f),
+                    blue = (primaryColor.blue * (1f - frac * 0.60f)).coerceIn(0f, 1f),
+                    alpha = (0.38f + (1f - frac) * 0.42f).coerceIn(0.18f, 0.85f)
+                )
+                val ox = (stepX * i).dp
+                val oy = (stepY * i).dp
+                if (useHandwriting) {
+                    HandwrittenText(
+                        text = text,
+                        glyphs = handwritingGlyphs,
+                        color = layerColor,
+                        charHeight = charHeight,
+                        strokeScale = strokeScale,
+                        fallbackStyle = baseStyle.copy(color = layerColor),
+                        modifier = Modifier.offset(x = ox, y = oy)
+                    )
+                } else {
+                    Text(
+                        text = text,
+                        style = baseStyle.copy(color = layerColor),
+                        maxLines = 1,
+                        modifier = Modifier.offset(x = ox, y = oy)
+                    )
+                }
+            }
+        }
+
+        // Front clock face
+        if (useHandwriting) {
+            HandwrittenText(
+                text = text,
+                glyphs = handwritingGlyphs,
+                color = primaryColor,
+                charHeight = charHeight,
+                strokeScale = strokeScale,
+                fallbackStyle = baseStyle.copy(color = primaryColor)
+            )
+        } else {
+            Text(
+                text = text,
+                style = if (frontBrush != null) baseStyle.copy(brush = frontBrush) else baseStyle.copy(color = frontColor),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 fun StyledClockDisplay(
     config: ClockConfig,
     handwritingGlyphs: Map<Char, List<GlyphStroke>>,
     modifier: Modifier = Modifier,
+    tilt: TiltState = TiltState(),
+    lockConfig: LockScreenConfig? = null,
 ) {
+    val context = LocalContext.current
     val mood = LocalMoodTheme.current
     val nowMillis = rememberCurrentTimeMillis(tickSeconds = config.showSeconds || config.style == ClockStylePreset.MINIMAL_ANALOG)
     val date = remember(nowMillis) { Date(nowMillis) }
@@ -146,7 +272,9 @@ fun StyledClockDisplay(
         else -> Modifier
     }
 
+    val useBehindSubject = config.depthBehindSubject && lockConfig != null
     val primaryColor = if (config.useMoodAccent) mood.primary else Color(config.customColorHex)
+    val faceOnColor = if (useBehindSubject) Color.White else mood.onSurface
     val textBrush = if (config.animation == ClockAnimation.SHIMMER) {
         Brush.linearGradient(
             colors = listOf(primaryColor, Color.White, mood.secondary, primaryColor),
@@ -154,70 +282,112 @@ fun StyledClockDisplay(
             end = Offset(shimmer * 420f + 160f, 120f)
         )
     } else {
-        Brush.linearGradient(listOf(primaryColor, mood.onSurface))
+        Brush.linearGradient(listOf(primaryColor, faceOnColor))
+    }
+
+    // Load wallpaper & foreground subject cutout ONLY when behind-subject depth mode is turned on
+    var depthBgBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var depthFgBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(
+        useBehindSubject,
+        lockConfig?.wallpaperPreset,
+        lockConfig?.customWallpaperUri,
+        lockConfig?.depthThreshold,
+        lockConfig?.subjectCutoutStartRatio,
+        lockConfig?.maskFeather
+    ) {
+        if (!useBehindSubject || lockConfig == null) {
+            depthBgBitmap = null
+            depthFgBitmap = null
+            return@LaunchedEffect
+        }
+        val res = when (lockConfig.wallpaperPreset) {
+            WallpaperPreset.PRISM_PEAK -> R.drawable.img_wallpaper_prism
+            WallpaperPreset.MONSTERA_CRYSTAL -> R.drawable.img_wallpaper_botanical
+            WallpaperPreset.NEBULA_ASTRONAUT -> R.drawable.img_wallpaper_astronaut
+            WallpaperPreset.CUSTOM_PHOTO -> null
+        }
+        val decoded = DepthMaskProcessor.decodeSampledWallpaper(
+            context = context,
+            drawableResId = res,
+            customUri = if (lockConfig.wallpaperPreset == WallpaperPreset.CUSTOM_PHOTO) lockConfig.customWallpaperUri else null,
+            maxDimen = 720
+        )
+        depthBgBitmap = decoded
+        depthFgBitmap = decoded?.let {
+            DepthMaskProcessor.buildForegroundCutout(
+                source = it,
+                threshold = lockConfig.depthThreshold,
+                subjectTopRatio = lockConfig.subjectCutoutStartRatio,
+                feather = lockConfig.maskFeather
+            )
+        }
     }
 
     val fontFamily = fontFamilyFor(config.font)
     val useHandwriting = config.font == ClockFontChoice.HANDWRITING && handwritingGlyphs.isNotEmpty()
-    val scale = config.clockScale.coerceIn(0.75f, 1.35f)
+    val scale = config.clockScale.coerceIn(0.65f, 1.55f)
+    val strokeScale = config.strokeWeightScale.coerceIn(0.5f, 1.8f)
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(animModifier),
-        contentAlignment = Alignment.Center
-    ) {
-        when (config.style) {
-            ClockStylePreset.DIGITAL_BOLD -> {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
-                ) {
-                    if (config.showDate) {
-                        Text(
-                            text = dateStr.uppercase(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = mood.onSurfaceMuted
-                        )
-                        Spacer(Modifier.height(4.dp))
-                    }
-                    if (useHandwriting) {
-                        HandwrittenText(
-                            text = timeStr,
-                            glyphs = handwritingGlyphs,
-                            color = primaryColor,
-                            charHeight = (54f * scale).dp,
-                            fallbackStyle = TextStyle(
-                                fontFamily = fontFamily,
-                                fontSize = (54f * scale).sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                    } else {
-                        Text(
-                            text = timeStr,
-                            style = TextStyle(
-                                fontFamily = fontFamily,
-                                fontSize = (56f * scale).sp,
-                                fontWeight = FontWeight.Bold,
-                                brush = textBrush,
-                                letterSpacing = (-1.5).sp
-                            ),
-                            maxLines = 1
-                        )
-                    }
-                    if (config.customMessage.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = config.customMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = mood.onSurface.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+    val clockContent: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationX = config.offsetX * 56.dp.toPx() + (if (config.depthEnabled) -tilt.tiltX * 6.dp.toPx() * config.depthStrength else 0f)
+                    translationY = config.offsetY * 32.dp.toPx() + (if (config.depthEnabled) -tilt.tiltY * 5.dp.toPx() * config.depthStrength else 0f)
+                    rotationZ = config.rotationDeg
+                    if (config.depthEnabled && config.depthStrength > 0.04f) {
+                        rotationY = tilt.tiltX * 12f * config.depthStrength
+                        rotationX = -tilt.tiltY * 10f * config.depthStrength
+                        cameraDistance = 12f * density
                     }
                 }
-            }
+                .then(animModifier),
+            contentAlignment = Alignment.Center
+        ) {
+            when (config.style) {
+                ClockStylePreset.DIGITAL_BOLD -> {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
+                    ) {
+                        if (config.showDate) {
+                            Text(
+                                text = dateStr.uppercase(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (useBehindSubject) Color.White.copy(alpha = 0.82f) else mood.onSurfaceMuted
+                            )
+                            Spacer(Modifier.height(4.dp))
+                        }
+                        DepthClockText3D(
+                            text = timeStr,
+                            useHandwriting = useHandwriting,
+                            handwritingGlyphs = handwritingGlyphs,
+                            fontFamily = fontFamily,
+                            fontSize = (56f * scale).sp,
+                            letterSpacing = config.letterSpacingSp.sp,
+                            charHeight = (54f * scale).dp,
+                            strokeScale = strokeScale,
+                            primaryColor = primaryColor,
+                            frontBrush = textBrush,
+                            frontColor = faceOnColor,
+                            depthEnabled = config.depthEnabled,
+                            depthStrength = config.depthStrength,
+                            tilt = tilt
+                        )
+                        if (config.customMessage.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = config.customMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = faceOnColor.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
 
             ClockStylePreset.STACKED_TALL -> {
                 Row(
@@ -228,43 +398,42 @@ fun StyledClockDisplay(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(horizontalAlignment = Alignment.Start) {
-                        if (useHandwriting) {
-                            HandwrittenText(
-                                text = hourStr,
-                                glyphs = handwritingGlyphs,
-                                color = primaryColor,
-                                charHeight = (44f * scale).dp,
-                                fallbackStyle = TextStyle(fontFamily = fontFamily, fontSize = (46f * scale).sp, fontWeight = FontWeight.Bold)
-                            )
-                            HandwrittenText(
-                                text = minStr,
-                                glyphs = handwritingGlyphs,
-                                color = mood.onSurface,
-                                charHeight = (44f * scale).dp,
-                                fallbackStyle = TextStyle(fontFamily = fontFamily, fontSize = (46f * scale).sp, fontWeight = FontWeight.Bold)
-                            )
-                        } else {
-                            Text(
-                                text = hourStr,
-                                style = TextStyle(
-                                    fontFamily = fontFamily,
-                                    fontSize = (52f * scale).sp,
-                                    lineHeight = (48f * scale).sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = primaryColor
-                                )
-                            )
-                            Text(
-                                text = minStr,
-                                style = TextStyle(
-                                    fontFamily = fontFamily,
-                                    fontSize = (52f * scale).sp,
-                                    lineHeight = (48f * scale).sp,
-                                    fontWeight = FontWeight.Light,
-                                    color = mood.onSurface
-                                )
-                            )
-                        }
+                        DepthClockText3D(
+                            text = hourStr,
+                            useHandwriting = useHandwriting,
+                            handwritingGlyphs = handwritingGlyphs,
+                            fontFamily = fontFamily,
+                            fontSize = (52f * scale).sp,
+                            lineHeight = (48f * scale).sp,
+                            letterSpacing = config.letterSpacingSp.sp,
+                            charHeight = (44f * scale).dp,
+                            strokeScale = strokeScale,
+                            primaryColor = primaryColor,
+                            frontBrush = null,
+                            frontColor = primaryColor,
+                            fontWeight = FontWeight.Black,
+                            depthEnabled = config.depthEnabled,
+                            depthStrength = config.depthStrength,
+                            tilt = tilt
+                        )
+                        DepthClockText3D(
+                            text = minStr,
+                            useHandwriting = useHandwriting,
+                            handwritingGlyphs = handwritingGlyphs,
+                            fontFamily = fontFamily,
+                            fontSize = (52f * scale).sp,
+                            lineHeight = (48f * scale).sp,
+                            letterSpacing = config.letterSpacingSp.sp,
+                            charHeight = (44f * scale).dp,
+                            strokeScale = strokeScale,
+                            primaryColor = primaryColor,
+                            frontBrush = null,
+                            frontColor = faceOnColor,
+                            fontWeight = FontWeight.Light,
+                            depthEnabled = config.depthEnabled,
+                            depthStrength = config.depthStrength,
+                            tilt = tilt
+                        )
                     }
                     Column(
                         horizontalAlignment = Alignment.End,
@@ -310,25 +479,22 @@ fun StyledClockDisplay(
                             .background(primaryColor.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
-                        if (useHandwriting) {
-                            HandwrittenText(
-                                text = timeStr,
-                                glyphs = handwritingGlyphs,
-                                color = primaryColor,
-                                charHeight = (36f * scale).dp,
-                                fallbackStyle = TextStyle(fontFamily = fontFamily, fontSize = (36f * scale).sp, fontWeight = FontWeight.Bold)
-                            )
-                        } else {
-                            Text(
-                                text = timeStr,
-                                style = TextStyle(
-                                    fontFamily = fontFamily,
-                                    fontSize = (36f * scale).sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = primaryColor
-                                )
-                            )
-                        }
+                        DepthClockText3D(
+                            text = timeStr,
+                            useHandwriting = useHandwriting,
+                            handwritingGlyphs = handwritingGlyphs,
+                            fontFamily = fontFamily,
+                            fontSize = (36f * scale).sp,
+                            letterSpacing = config.letterSpacingSp.sp,
+                            charHeight = (36f * scale).dp,
+                            strokeScale = strokeScale,
+                            primaryColor = primaryColor,
+                            frontBrush = null,
+                            frontColor = primaryColor,
+                            depthEnabled = config.depthEnabled,
+                            depthStrength = config.depthStrength,
+                            tilt = tilt
+                        )
                     }
                     Spacer(Modifier.width(14.dp))
                     Column {
@@ -361,25 +527,22 @@ fun StyledClockDisplay(
                         color = primaryColor
                     )
                     Spacer(Modifier.height(4.dp))
-                    if (useHandwriting) {
-                        HandwrittenText(
-                            text = timeStr,
-                            glyphs = handwritingGlyphs,
-                            color = mood.onSurface,
-                            charHeight = (48f * scale).dp,
-                            fallbackStyle = TextStyle(fontFamily = PlayfairDisplayFontFamily, fontSize = (48f * scale).sp)
-                        )
-                    } else {
-                        Text(
-                            text = timeStr,
-                            style = TextStyle(
-                                fontFamily = if (config.font == ClockFontChoice.OUTFIT) PlayfairDisplayFontFamily else fontFamily,
-                                fontSize = (50f * scale).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = mood.onSurface
-                            )
-                        )
-                    }
+                    DepthClockText3D(
+                        text = timeStr,
+                        useHandwriting = useHandwriting,
+                        handwritingGlyphs = handwritingGlyphs,
+                        fontFamily = if (config.font == ClockFontChoice.OUTFIT) PlayfairDisplayFontFamily else fontFamily,
+                        fontSize = (50f * scale).sp,
+                        letterSpacing = config.letterSpacingSp.sp,
+                        charHeight = (48f * scale).dp,
+                        strokeScale = strokeScale,
+                        primaryColor = primaryColor,
+                        frontBrush = null,
+                        frontColor = faceOnColor,
+                        depthEnabled = config.depthEnabled,
+                        depthStrength = config.depthStrength,
+                        tilt = tilt
+                    )
                     if (config.showDate) {
                         Spacer(Modifier.height(2.dp))
                         Text(
@@ -483,8 +646,70 @@ fun StyledClockDisplay(
                             )
                         }
                     }
+                    }
                 }
             }
+        }
+    }
+
+    if (useBehindSubject && lockConfig != null) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = 190.dp)
+                .clip(RoundedCornerShape(24.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            depthBgBitmap?.let { bg ->
+                Image(
+                    bitmap = bg.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            scaleX = 1.08f
+                            scaleY = 1.08f
+                            translationX = -tilt.tiltX * 10.dp.toPx()
+                            translationY = -tilt.tiltY * 8.dp.toPx()
+                        }
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.25f),
+                                Color.Black.copy(alpha = 0.14f),
+                                Color.Black.copy(alpha = 0.36f)
+                            )
+                        )
+                    )
+            )
+            // Clock behind the subject cutout!
+            clockContent()
+            // Foreground cutout subject placed ON TOP of the clock!
+            depthFgBitmap?.let { fg ->
+                Image(
+                    bitmap = fg.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            scaleX = 1.08f * lockConfig.foregroundScale.coerceIn(0.6f, 1.5f)
+                            scaleY = 1.08f * lockConfig.foregroundScale.coerceIn(0.6f, 1.5f)
+                            translationX = lockConfig.foregroundOffsetX * 80.dp.toPx() + tilt.tiltX * 12.dp.toPx()
+                            translationY = lockConfig.foregroundOffsetY * 60.dp.toPx() + tilt.tiltY * 9.dp.toPx()
+                        }
+                )
+            }
+        }
+    } else {
+        Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            clockContent()
         }
     }
 }

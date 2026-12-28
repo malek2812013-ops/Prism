@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
@@ -61,6 +62,7 @@ enum class StudioDestination {
     COMPANION_STUDIO,
     HOME_UP,
     MULTISTAR,
+    EDGE_LIGHTING,
     HONOR_GUARD,
 }
 
@@ -77,6 +79,7 @@ fun StudioHubScreen(
     val companion by viewModel.companionConfig.collectAsStateWithLifecycle()
     val homeUp by viewModel.homeUpConfig.collectAsStateWithLifecycle()
     val splitPairs by viewModel.splitPairs.collectAsStateWithLifecycle()
+    val edgeLighting by viewModel.edgeLightingConfig.collectAsStateWithLifecycle()
     val honorHealth by viewModel.honorHealth.collectAsStateWithLifecycle()
     val smartInsight by viewModel.smartInsightState.collectAsStateWithLifecycle()
     val statusPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -253,8 +256,20 @@ fun StudioHubScreen(
 
             item {
                 StudioWideCard(
+                    title = "Edge Lighting+",
+                    subtitle = "Custom screen-edge glow, neon waves & sparkles when notifications arrive",
+                    badge = if (edgeLighting.enabled) edgeLighting.effect.displayName else "Off",
+                    icon = Icons.Default.NotificationsActive,
+                    accent = Color(edgeLighting.colorHex),
+                    onClick = { onOpenDestination(StudioDestination.EDGE_LIGHTING) },
+                    modifier = Modifier.testTag("studio_card_edge_lighting")
+                )
+            }
+
+            item {
+                StudioWideCard(
                     title = "Interactive Companion Studio",
-                    subtitle = "Customize ${companion.customName} — leans with your phone tilt and shifts mood throughout the day",
+                    subtitle = "Customize ${companion.customName}, Battery Orb, Focus Timer & Habit Counter",
                     badge = companion.style.displayName,
                     icon = Icons.Default.Face,
                     accent = mood.tertiary,
