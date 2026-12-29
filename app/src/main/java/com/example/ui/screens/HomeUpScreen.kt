@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -351,6 +352,60 @@ fun HomeUpScreen(
                     Switch(
                         checked = homeUp.hapticFeedback,
                         onCheckedChange = { v -> viewModel.updateHomeUpConfig { it.copy(hapticFeedback = v) } }
+                    )
+                }
+            }
+
+            HomeUpSection("DIY Angles & Floating Companion") {
+                Text(
+                    "Long-press any app, folder or widget on Home, then tap the tune badge to rotate, scale and tilt it individually.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = mood.onSurfaceMuted
+                )
+                Text("Apply tilt to every item", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Flat" to 0f, "Soft" to -8f, "Deep" to -16f, "Dramatic" to -24f).forEach { (label, tilt) ->
+                        OutlinedButton(onClick = {
+                            viewModel.applyTransformToAllItems(0f, 1f, tilt, tilt)
+                        }) { Text(label) }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Fan left" to -6f, "Fan right" to 6f).forEach { (label, angle) ->
+                        OutlinedButton(onClick = {
+                            viewModel.applyTransformToAllItems(angle, 1f, 0f, 0f)
+                        }) { Text(label) }
+                    }
+                    OutlinedButton(onClick = { viewModel.resetAllItemTransforms() }) { Text("Reset all") }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Floating companion", style = MaterialTheme.typography.bodyLarge, color = mood.onSurface)
+                        Text("A draggable buddy that lives outside widgets", style = MaterialTheme.typography.bodySmall, color = mood.onSurfaceMuted)
+                    }
+                    Switch(
+                        checked = homeUp.floatingCompanionEnabled,
+                        onCheckedChange = { on ->
+                            viewModel.updateHomeUpConfig { it.copy(floatingCompanionEnabled = on) }
+                        }
+                    )
+                }
+                if (homeUp.floatingCompanionEnabled) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Size", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                        Text("${homeUp.floatingCompanionSizeDp.roundToInt()}dp", style = MaterialTheme.typography.labelSmall, color = mood.primary)
+                    }
+                    Slider(
+                        value = homeUp.floatingCompanionSizeDp,
+                        onValueChange = { v -> viewModel.updateHomeUpConfig { it.copy(floatingCompanionSizeDp = v) } },
+                        valueRange = 64f..180f
                     )
                 }
             }

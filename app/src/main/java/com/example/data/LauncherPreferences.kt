@@ -148,6 +148,10 @@ class LauncherPreferences(private val context: Context) {
         val EDGE_HANDLE_OPACITY = floatPreferencesKey("edge_handle_opacity")
         val MAGIC_CAPSULE_PAD_DP = floatPreferencesKey("magic_capsule_pad_dp")
         val HAPTIC_ON = booleanPreferencesKey("haptic_on")
+        val FLOATING_COMPANION_ON = booleanPreferencesKey("floating_companion_on")
+        val FLOATING_COMPANION_X = floatPreferencesKey("floating_companion_x")
+        val FLOATING_COMPANION_Y = floatPreferencesKey("floating_companion_y")
+        val FLOATING_COMPANION_SIZE = floatPreferencesKey("floating_companion_size")
 
         // Edge Lighting+
         val EDGE_LIGHT_ON = booleanPreferencesKey("edge_light_on")
@@ -347,6 +351,10 @@ class LauncherPreferences(private val context: Context) {
             edgeHandleOpacity = (prefs[Keys.EDGE_HANDLE_OPACITY] ?: 0.72f).coerceIn(0.2f, 1.0f),
             extraMagicCapsuleTopDp = (prefs[Keys.MAGIC_CAPSULE_PAD_DP] ?: 0f).coerceIn(0f, 36f),
             hapticFeedback = prefs[Keys.HAPTIC_ON] ?: true,
+            floatingCompanionEnabled = prefs[Keys.FLOATING_COMPANION_ON] ?: false,
+            floatingCompanionX = (prefs[Keys.FLOATING_COMPANION_X] ?: 0.82f).coerceIn(0f, 1f),
+            floatingCompanionY = (prefs[Keys.FLOATING_COMPANION_Y] ?: 0.72f).coerceIn(0f, 1f),
+            floatingCompanionSizeDp = (prefs[Keys.FLOATING_COMPANION_SIZE] ?: 110f).coerceIn(64f, 180f),
         )
     }
 
@@ -526,6 +534,10 @@ class LauncherPreferences(private val context: Context) {
             it[Keys.EDGE_HANDLE_OPACITY] = config.edgeHandleOpacity.coerceIn(0.2f, 1.0f)
             it[Keys.MAGIC_CAPSULE_PAD_DP] = config.extraMagicCapsuleTopDp.coerceIn(0f, 36f)
             it[Keys.HAPTIC_ON] = config.hapticFeedback
+            it[Keys.FLOATING_COMPANION_ON] = config.floatingCompanionEnabled
+            it[Keys.FLOATING_COMPANION_X] = config.floatingCompanionX.coerceIn(0f, 1f)
+            it[Keys.FLOATING_COMPANION_Y] = config.floatingCompanionY.coerceIn(0f, 1f)
+            it[Keys.FLOATING_COMPANION_SIZE] = config.floatingCompanionSizeDp.coerceIn(64f, 180f)
         }
     }
 

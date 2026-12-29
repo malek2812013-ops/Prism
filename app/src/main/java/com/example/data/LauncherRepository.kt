@@ -99,6 +99,12 @@ class LauncherRepository(
                 offsetYFrac = e.offsetYFrac.coerceIn(-0.6f, 0.6f),
                 stackGroupId = e.stackGroupId,
                 appWidgetId = e.appWidgetId,
+                rotationZ = e.rotationZ,
+                scale = e.scale.coerceIn(0.5f, 2f),
+                tiltX = e.tiltX.coerceIn(-45f, 45f),
+                tiltY = e.tiltY.coerceIn(-45f, 45f),
+                photoUri = e.photoUri,
+                customConfigJson = e.customConfigJson,
             )
         }
     }
@@ -284,6 +290,12 @@ class LauncherRepository(
                 offsetYFrac = item.offsetYFrac.coerceIn(-0.6f, 0.6f),
                 stackGroupId = item.stackGroupId,
                 appWidgetId = item.appWidgetId,
+                rotationZ = item.rotationZ,
+                scale = item.scale.coerceIn(0.5f, 2f),
+                tiltX = item.tiltX.coerceIn(-45f, 45f),
+                tiltY = item.tiltY.coerceIn(-45f, 45f),
+                photoUri = item.photoUri,
+                customConfigJson = item.customConfigJson,
             )
         )
     }

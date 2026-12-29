@@ -110,6 +110,10 @@ object LauncherBackupManager {
                 put("edgeHandleAction", homeUp.edgeHandleAction.name)
                 put("edgeHandleOpacity", homeUp.edgeHandleOpacity.toDouble())
                 put("hapticFeedback", homeUp.hapticFeedback)
+                put("floatingCompanionEnabled", homeUp.floatingCompanionEnabled)
+                put("floatingCompanionX", homeUp.floatingCompanionX.toDouble())
+                put("floatingCompanionY", homeUp.floatingCompanionY.toDouble())
+                put("floatingCompanionSizeDp", homeUp.floatingCompanionSizeDp.toDouble())
             })
 
             put("clock", JSONObject().apply {
@@ -170,6 +174,12 @@ object LauncherBackupManager {
                     put("offsetXFrac", item.offsetXFrac.toDouble())
                     put("offsetYFrac", item.offsetYFrac.toDouble())
                     put("stackGroupId", item.stackGroupId ?: "")
+                    put("rotationZ", item.rotationZ.toDouble())
+                    put("scale", item.scale.toDouble())
+                    put("tiltX", item.tiltX.toDouble())
+                    put("tiltY", item.tiltY.toDouble())
+                    put("photoUri", item.photoUri ?: "")
+                    put("customConfigJson", item.customConfigJson ?: "")
                 })
             }
             put("homeItems", itemsArr)
@@ -254,6 +264,10 @@ object LauncherBackupManager {
                     edgeHandleAction = enumOr(obj.optString("edgeHandleAction"), cur.edgeHandleAction),
                     edgeHandleOpacity = obj.optDouble("edgeHandleOpacity", cur.edgeHandleOpacity.toDouble()).toFloat().coerceIn(0.2f, 1.0f),
                     hapticFeedback = obj.optBoolean("hapticFeedback", cur.hapticFeedback),
+                    floatingCompanionEnabled = obj.optBoolean("floatingCompanionEnabled", cur.floatingCompanionEnabled),
+                    floatingCompanionX = obj.optDouble("floatingCompanionX", cur.floatingCompanionX.toDouble()).toFloat().coerceIn(0f, 1f),
+                    floatingCompanionY = obj.optDouble("floatingCompanionY", cur.floatingCompanionY.toDouble()).toFloat().coerceIn(0f, 1f),
+                    floatingCompanionSizeDp = obj.optDouble("floatingCompanionSizeDp", cur.floatingCompanionSizeDp.toDouble()).toFloat().coerceIn(64f, 180f),
                 )
             )
         }
@@ -330,6 +344,12 @@ object LauncherBackupManager {
                     offsetYFrac = obj.optDouble("offsetYFrac", 0.0).toFloat().coerceIn(-0.6f, 0.6f),
                     stackGroupId = obj.optString("stackGroupId").takeIf { it.isNotBlank() },
                     appWidgetId = -1,
+                    rotationZ = obj.optDouble("rotationZ", 0.0).toFloat(),
+                    scale = obj.optDouble("scale", 1.0).toFloat(),
+                    tiltX = obj.optDouble("tiltX", 0.0).toFloat(),
+                    tiltY = obj.optDouble("tiltY", 0.0).toFloat(),
+                    photoUri = obj.optString("photoUri").takeIf { it.isNotBlank() },
+                    customConfigJson = obj.optString("customConfigJson").takeIf { it.isNotBlank() },
                 )
                 repo.upsertHomeItem(item, replaceOverlap = false)
                 restoredItems++

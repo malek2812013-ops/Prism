@@ -672,6 +672,8 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
         spanCols: Int = homeUpConfig.value.homeCols,
         spanRows: Int = 1,
         page: Int = 0,
+        photoUri: String? = null,
+        customConfigJson: String? = null,
     ) {
         viewModelScope.launch {
             val cols = homeUpConfig.value.homeCols
@@ -691,6 +693,8 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
                     spanRows = safeSpanRows,
                     itemType = type,
                     page = page.coerceAtLeast(0),
+                    photoUri = photoUri,
+                    customConfigJson = customConfigJson,
                 )
             )
             postToast("Added to Home")
@@ -888,6 +892,55 @@ class PrismLockViewModel(application: Application) : AndroidViewModel(applicatio
             val safeCol = if (item.spanCols >= cols) 0 else targetCol.coerceIn(0, cols - item.spanCols)
             val safeRow = if (targetDock) 0 else targetRow.coerceIn(0, homeUpConfig.value.homeRows - 1)
             repo.upsertHomeItem(item.copy(row = safeRow, col = safeCol, isDock = targetDock))
+        }
+    }
+
+    fun updateHomeItemTransform(
+        item: HomeSlotItem,
+        rotationZ: Float,
+        scale: Float,
+        tiltX: Float,
+        tiltY: Float,
+    ) {
+        viewModelScope.launch {
+            repo.upsertHomeItem(
+                item.copy(
+                    rotationZ = rotationZ.coerceIn(-180f, 180f),
+                    scale = scale.coerceIn(0.5f, 2f),
+                    tiltX = tiltX.coerceIn(-45f, 45f),
+                    tiltY = tiltY.coerceIn(-45f, 45f),
+                ),
+                replaceOverlap = false
+            )
+        }
+    }
+
+    fun applyTransformToAllItems(rotationZ: Float, scale: Float, tiltX: Float, tiltY: Float) {
+        viewModelScope.launch {
+            homeItems.value.forEach { item ->
+                repo.upsertHomeItem(
+                    item.copy(
+                        rotationZ = rotationZ.coerceIn(-180f, 180f),
+                        scale = scale.coerceIn(0.5f, 2f),
+                        tiltX = tiltX.coerceIn(-45f, 45f),
+                        tiltY = tiltY.coerceIn(-45f, 45f),
+                    ),
+                    replaceOverlap = false
+                )
+            }
+            postToast("Applied to all home items")
+        }
+    }
+
+    fun resetAllItemTransforms() {
+        viewModelScope.launch {
+            homeItems.value.forEach { item ->
+                repo.upsertHomeItem(
+                    item.copy(rotationZ = 0f, scale = 1f, tiltX = 0f, tiltY = 0f),
+                    replaceOverlap = false
+                )
+            }
+            postToast("Reset all item angles")
         }
     }
 

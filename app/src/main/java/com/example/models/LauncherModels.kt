@@ -163,6 +163,8 @@ enum class HomeItemType {
     WIDGET_FOCUS_TIMER,
     WIDGET_HABIT_COUNTER,
     WIDGET_SYSTEM,
+    WIDGET_PHOTO,
+    WIDGET_DIY,
     SHORTCUT_LOCK,
     SHORTCUT_STUDIO
 }
@@ -197,6 +199,12 @@ data class HomeSlotItem(
     val offsetYFrac: Float = 0f,
     val stackGroupId: String? = null,
     val appWidgetId: Int = -1,
+    val rotationZ: Float = 0f,
+    val scale: Float = 1f,
+    val tiltX: Float = 0f,
+    val tiltY: Float = 0f,
+    val photoUri: String? = null,
+    val customConfigJson: String? = null,
 )
 
 enum class WidgetBgStyle(val displayName: String) {
@@ -624,5 +632,9 @@ data class HomeUpConfig(
     val edgeHandleOpacity: Float = 0.72f,
     val extraMagicCapsuleTopDp: Float = 0f,
     val hapticFeedback: Boolean = true,
+    val floatingCompanionEnabled: Boolean = false,
+    val floatingCompanionX: Float = 0.82f,
+    val floatingCompanionY: Float = 0.72f,
+    val floatingCompanionSizeDp: Float = 110f,
 )
 

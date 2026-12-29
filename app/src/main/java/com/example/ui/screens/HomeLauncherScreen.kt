@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -81,8 +83,11 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -102,6 +107,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -120,6 +127,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.HomeAppWidgetManager
 import com.example.data.HonorCompatHelper
+import com.example.models.ClockFontChoice
 import com.example.models.DockStyle
 import com.example.models.EdgeHandleSide
 import com.example.models.FolderOpenLayout
@@ -139,6 +147,8 @@ import com.example.ui.PrismLockViewModel
 import com.example.ui.components.AppIconTile
 import com.example.ui.components.BatteryOrbWidget
 import com.example.ui.components.CustomizableWidgetCard
+import com.example.ui.components.DiyWidgetConfig
+import com.example.ui.components.DiyWidgetView
 import com.example.ui.components.FocusTimerWidget
 import com.example.ui.components.FolderCustomizerSheet
 import com.example.ui.components.FolderOverlay
@@ -148,11 +158,14 @@ import com.example.ui.components.HabitCounterWidget
 import com.example.ui.components.HomeParticlesCanvas
 import com.example.ui.components.HomeSearchPill
 import com.example.ui.components.InteractiveCompanionWidget
+import com.example.ui.components.ItemTransformSheet
+import com.example.ui.components.PhotoFrameWidget
 import com.example.ui.components.StableOutlinedTextField
 import com.example.ui.components.StyledClockDisplay
 import com.example.ui.components.UniversalSearchSheet
 import com.example.ui.theme.LocalMoodTheme
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import kotlin.math.absoluteValue
 
 private data class SlotTarget(val row: Int, val col: Int, val isDock: Boolean, val page: Int = 0)
@@ -211,6 +224,7 @@ fun HomeLauncherScreen(
     var targetSlotToAdd by remember { mutableStateOf<SlotTarget?>(null) }
     var stackTargetItem by remember { mutableStateOf<HomeSlotItem?>(null) }
     var openFolder by remember { mutableStateOf<LauncherFolder?>(null) }
+    var transformItem by remember { mutableStateOf<HomeSlotItem?>(null) }
     var editingFolder by remember { mutableStateOf<LauncherFolder?>(null) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showSearchSheet by remember { mutableStateOf(false) }
@@ -661,7 +675,8 @@ fun HomeLauncherScreen(
                                                 if (targetCol != anchor.col || targetRow != anchor.row) {
                                                     group.forEach { viewModel.moveHomeItemTo(it, targetRow, targetCol, false) }
                                                 }
-                                            }
+                                            },
+                                            onTransform = { transformItem = stackedItem }
                                         )
                                     }
                                     // Stack page indicator dots
@@ -739,7 +754,8 @@ fun HomeLauncherScreen(
                                         if (targetCol != anchor.col || targetRow != anchor.row) {
                                             viewModel.moveHomeItemTo(anchor, targetRow, targetCol, false)
                                         }
-                                    }
+                                    },
+                                    onTransform = { transformItem = anchor }
                                 )
                             }
                         }
@@ -960,6 +976,50 @@ fun HomeLauncherScreen(
             }
         }
 
+        if (homeUp.floatingCompanionEnabled && !editMode) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val density = LocalDensity.current
+                val buddySizePx = with(density) { homeUp.floatingCompanionSizeDp.dp.toPx() }
+                val maxX = (constraints.maxWidth - buddySizePx).coerceAtLeast(1f)
+                val maxY = (constraints.maxHeight - buddySizePx).coerceAtLeast(1f)
+                var buddyX by remember { mutableFloatStateOf(homeUp.floatingCompanionX) }
+                var buddyY by remember { mutableFloatStateOf(homeUp.floatingCompanionY) }
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                (buddyX * maxX).toInt(),
+                                (buddyY * maxY).toInt()
+                            )
+                        }
+                        .size(homeUp.floatingCompanionSizeDp.dp)
+                        .pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragEnd = {
+                                    viewModel.updateHomeUpConfig {
+                                        it.copy(
+                                            floatingCompanionX = buddyX,
+                                            floatingCompanionY = buddyY
+                                        )
+                                    }
+                                }
+                            ) { change, amount ->
+                                change.consume()
+                                buddyX = (buddyX + amount.x / maxX).coerceIn(0f, 1f)
+                                buddyY = (buddyY + amount.y / maxY).coerceIn(0f, 1f)
+                            }
+                        }
+                ) {
+                    InteractiveCompanionWidget(
+                        config = companionConfig,
+                        tilt = tilt,
+                        compact = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+
         // Full-screen / Pop-up animated Folder Overlay (Grid / Ring / Half Ring!)
         openFolder?.let { folder ->
             val fresh = folderMap[folder.id] ?: folder
@@ -1058,6 +1118,30 @@ fun HomeLauncherScreen(
                 viewModel.placeWidgetAt(slot.row, slot.col, type, spanCols, spanRows, page = slot.page)
                 targetSlotToAdd = null
             },
+            onPickPhotoWidget = { uri ->
+                viewModel.placeWidgetAt(
+                    row = slot.row,
+                    col = slot.col,
+                    type = HomeItemType.WIDGET_PHOTO,
+                    spanCols = homeCols,
+                    spanRows = 2,
+                    page = slot.page,
+                    photoUri = uri
+                )
+                targetSlotToAdd = null
+            },
+            onPickDiyWidget = { config, spanCols, spanRows ->
+                viewModel.placeWidgetAt(
+                    row = slot.row,
+                    col = slot.col,
+                    type = HomeItemType.WIDGET_DIY,
+                    spanCols = spanCols,
+                    spanRows = spanRows,
+                    page = slot.page,
+                    customConfigJson = config.toJson()
+                )
+                targetSlotToAdd = null
+            },
             onPickSystemWidget = {
                 val (allocId, pickIntent) = HomeAppWidgetManager.createPickIntent(context)
                 pendingWidgetId = allocId
@@ -1093,6 +1177,14 @@ fun HomeLauncherScreen(
                 viewModel.deleteFolder(fresh.id)
                 editingFolder = null
             }
+        )
+    }
+
+    transformItem?.let { target ->
+        ItemTransformSheet(
+            item = target,
+            viewModel = viewModel,
+            onDismiss = { transformItem = null }
         )
     }
 
@@ -1297,6 +1389,7 @@ private fun PlacedHomeItemView(
     cellWidth: Dp = 0.dp,
     cellHeight: Dp = 0.dp,
     onMoveBy: (Int, Int) -> Unit = { _, _ -> },
+    onTransform: (() -> Unit)? = null,
 ) {
     val mood = LocalMoodTheme.current
     val context = LocalContext.current
@@ -1308,8 +1401,13 @@ private fun PlacedHomeItemView(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
-                scaleX = if (dragging) 1.05f else 1f
-                scaleY = if (dragging) 1.05f else 1f
+                val dragScale = if (dragging) 1.05f else 1f
+                scaleX = item.scale.coerceIn(0.5f, 2f) * dragScale
+                scaleY = item.scale.coerceIn(0.5f, 2f) * dragScale
+                rotationZ = item.rotationZ
+                rotationX = item.tiltX
+                rotationY = item.tiltY
+                cameraDistance = 24f * density
                 alpha = if (dragging) 0.92f else 1f
                 shadowElevation = if (dragging) 14f else 0f
             }
@@ -1449,6 +1547,31 @@ private fun PlacedHomeItemView(
                         )
                     }
                 }
+            }
+
+            HomeItemType.WIDGET_PHOTO -> {
+                PhotoFrameWidget(
+                    photoUri = item.photoUri,
+                    modifier = Modifier.fillMaxSize().combinedClickable(
+                        onClick = { if (editMode) onEnterEditMode() },
+                        onLongClick = onEnterEditMode
+                    )
+                )
+            }
+
+            HomeItemType.WIDGET_DIY -> {
+                val diyConfig = remember(item.customConfigJson) {
+                    DiyWidgetConfig.fromJson(item.customConfigJson)
+                }
+                DiyWidgetView(
+                    config = diyConfig,
+                    appMap = appMap,
+                    viewModel = viewModel,
+                    modifier = Modifier.fillMaxSize().combinedClickable(
+                        onClick = { if (!editMode) viewModel.showMessage("DIY widget — long-press to edit its angle") },
+                        onLongClick = onEnterEditMode
+                    )
+                )
             }
 
             HomeItemType.WIDGET_CLOCK -> {
@@ -1764,6 +1887,25 @@ private fun PlacedHomeItemView(
             }
         }
 
+        if (editMode && onTransform != null) {
+            Surface(
+                shape = CircleShape,
+                color = mood.primary.copy(alpha = 0.85f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .minimumInteractiveComponentSize()
+                    .size(22.dp)
+                    .clickable(onClick = onTransform)
+            ) {
+                Icon(
+                    Icons.Default.Tune,
+                    contentDescription = "DIY angle",
+                    tint = Color.White,
+                    modifier = Modifier.padding(3.dp)
+                )
+            }
+        }
+
         // Remove badge in Edit Mode (preserves 48dp minimum touch target)
         if (editMode) {
             Surface(
@@ -1797,6 +1939,8 @@ private fun AddToSlotSheet(
     onPickApp: (InstalledApp) -> Unit,
     onCreateFolder: (String, FolderOpenLayout, FolderPageStyle, List<String>) -> Unit,
     onPickWidget: (HomeItemType, Int, Int) -> Unit,
+    onPickPhotoWidget: (String) -> Unit,
+    onPickDiyWidget: (DiyWidgetConfig, Int, Int) -> Unit,
     onPickSystemWidget: () -> Unit,
 ) {
     val mood = LocalMoodTheme.current
@@ -1807,6 +1951,28 @@ private fun AddToSlotSheet(
     var openLayout by remember(defaultFolderLayout) { mutableStateOf(defaultFolderLayout) }
     var pageStyle by remember { mutableStateOf(FolderPageStyle.MINI_GRID) }
     var pickedForFolder by remember { mutableStateOf(setOf<String>()) }
+    var diyMode by remember { mutableStateOf(false) }
+    var diyConfig by remember { mutableStateOf(DiyWidgetConfig()) }
+    var diySpans by remember { mutableStateOf(2 to 2) }
+    var photoTarget by remember { mutableStateOf<String?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            when (photoTarget) {
+                "widget" -> onPickPhotoWidget(uri.toString())
+                "diy" -> diyConfig = diyConfig.copy(photoUri = uri.toString())
+            }
+        }
+        photoTarget = null
+    }
     val filteredApps = remember(allApps, appQuery) {
         if (appQuery.isBlank()) allApps else allApps.filter { it.label.contains(appQuery, ignoreCase = true) }
     }
@@ -1960,6 +2126,141 @@ private fun AddToSlotSheet(
                 }
 
                 2 -> {
+                    if (diyMode) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(400.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("DIY Widget Builder", style = MaterialTheme.typography.titleLarge, color = mood.onSurface)
+                                GlassChip("Back", selected = false, onClick = { diyMode = false })
+                            }
+                            StableOutlinedTextField(
+                                value = diyConfig.title,
+                                onValueChange = { diyConfig = diyConfig.copy(title = it) },
+                                label = "Title",
+                                maxLength = 24,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            StableOutlinedTextField(
+                                value = diyConfig.subtitle,
+                                onValueChange = { diyConfig = diyConfig.copy(subtitle = it) },
+                                label = "Subtitle",
+                                maxLength = 40,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Show clock", color = mood.onSurface)
+                                Switch(
+                                    checked = diyConfig.showClock,
+                                    onCheckedChange = { diyConfig = diyConfig.copy(showClock = it) }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Show title", color = mood.onSurface)
+                                Switch(
+                                    checked = diyConfig.showTitle,
+                                    onCheckedChange = { diyConfig = diyConfig.copy(showTitle = it) }
+                                )
+                            }
+                            Text("Clock font", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(ClockFontChoice.entries) { font ->
+                                    GlassChip(
+                                        label = font.displayName,
+                                        selected = diyConfig.clockFont == font,
+                                        onClick = { diyConfig = diyConfig.copy(clockFont = font) }
+                                    )
+                                }
+                            }
+                            Text(
+                                "Text size ${diyConfig.textSizeSp.roundToInt()}sp",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = mood.onSurfaceMuted
+                            )
+                            Slider(
+                                value = diyConfig.textSizeSp,
+                                onValueChange = { diyConfig = diyConfig.copy(textSizeSp = it) },
+                                valueRange = 12f..30f
+                            )
+                            Text(
+                                "Corner radius ${diyConfig.cornerDp.roundToInt()}dp",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = mood.onSurfaceMuted
+                            )
+                            Slider(
+                                value = diyConfig.cornerDp,
+                                onValueChange = { diyConfig = diyConfig.copy(cornerDp = it) },
+                                valueRange = 0f..44f
+                            )
+                            Text("Accent", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    0xFF38BDF8, 0xFFE879F9, 0xFF34D399,
+                                    0xFFF59E0B, 0xFFFB7185, 0xFF818CF8
+                                ).forEach { hex ->
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color(hex),
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clickable { diyConfig = diyConfig.copy(accentHex = hex) }
+                                    ) {}
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        photoTarget = "diy"
+                                        photoPicker.launch(arrayOf("image/*"))
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(if (diyConfig.photoUri == null) "Add photo" else "Change photo")
+                                }
+                                if (diyConfig.photoUri != null) {
+                                    OutlinedButton(onClick = { diyConfig = diyConfig.copy(photoUri = null) }) {
+                                        Text("Remove")
+                                    }
+                                }
+                            }
+                            Text("Widget size", style = MaterialTheme.typography.labelLarge, color = mood.onSurfaceMuted)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(2 to 1, 2 to 2, 4 to 2).forEach { spans ->
+                                    GlassChip(
+                                        label = "${spans.first}x${spans.second}",
+                                        selected = diySpans == spans,
+                                        onClick = { diySpans = spans }
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    onPickDiyWidget(
+                                        diyConfig.copy(backgroundHex = 0xFF0F172A),
+                                        diySpans.first.coerceAtMost(homeCols),
+                                        diySpans.second
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth().height(50.dp)
+                            ) { Text("Create DIY widget") }
+                        }
+                    } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().height(340.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1967,6 +2268,17 @@ private fun AddToSlotSheet(
                         item {
                             WidgetChoiceRow("Custom Clock Widget", "3D depth effect, tilt, behind-subject & handwriting", Icons.Default.Schedule) {
                                 onPickWidget(HomeItemType.WIDGET_CLOCK, homeCols, if (clockDepthBehindSubject) 2 else 1)
+                            }
+                        }
+                        item {
+                            WidgetChoiceRow("Photo Frame", "Pick any photo from your gallery, resizable and tiltable", Icons.Default.Photo) {
+                                photoTarget = "widget"
+                                photoPicker.launch(arrayOf("image/*"))
+                            }
+                        }
+                        item {
+                            WidgetChoiceRow("DIY Widget", "Build your own: text, live clock, photo and app shortcut", Icons.Default.Build) {
+                                diyMode = true
                             }
                         }
                         item {
@@ -2004,6 +2316,7 @@ private fun AddToSlotSheet(
                                 onPickSystemWidget()
                             }
                         }
+                    }
                     }
                 }
             }

@@ -98,6 +98,12 @@ data class HomeItemEntity(
     val offsetYFrac: Float = 0f,
     val stackGroupId: String? = null,
     val appWidgetId: Int = -1,
+    val rotationZ: Float = 0f,
+    val scale: Float = 1f,
+    val tiltX: Float = 0f,
+    val tiltY: Float = 0f,
+    val photoUri: String? = null,
+    val customConfigJson: String? = null,
 )
 
 @Dao
@@ -229,7 +235,7 @@ interface HomeItemDao {
         FolderEntity::class,
         HomeItemEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class LauncherDatabase : RoomDatabase() {
@@ -259,6 +265,17 @@ abstract class LauncherDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE home_items ADD COLUMN rotationZ REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE home_items ADD COLUMN scale REAL NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE home_items ADD COLUMN tiltX REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE home_items ADD COLUMN tiltY REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE home_items ADD COLUMN photoUri TEXT")
+                db.execSQL("ALTER TABLE home_items ADD COLUMN customConfigJson TEXT")
+            }
+        }
+
         fun getInstance(context: Context): LauncherDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -266,7 +283,7 @@ abstract class LauncherDatabase : RoomDatabase() {
                     LauncherDatabase::class.java,
                     "prismlock.db"
                 )
-                    .addMigrations(MIGRATION_3_4)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build().also { INSTANCE = it }
             }
